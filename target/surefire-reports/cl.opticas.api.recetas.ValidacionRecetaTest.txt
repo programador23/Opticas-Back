@@ -1,0 +1,4 @@
+-------------------------------------------------------------------------------
+Test set: cl.opticas.api.recetas.ValidacionRecetaTest
+-------------------------------------------------------------------------------
+Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in cl.opticas.api.recetas.ValidacionRecetaTest

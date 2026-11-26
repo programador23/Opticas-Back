@@ -1,0 +1,110 @@
+package cl.opticas.api.auth;
+
+import cl.opticas.api.usuarios.Usuario;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
+
+import java.util.Collection;
+import java.util.List;
+
+/**
+ * Principal autenticado. El opticaId viaja dentro del token y nunca se toma
+ * desde parametros enviados por el cliente.
+ */
+public class UsuarioPrincipal implements UserDetails {
+
+    private final Long id;
+    private final Long opticaId;
+    private final String opticaNombre;
+    private final String nombre;
+    private final String email;
+    private final String rol;
+    private final String passwordHash;
+
+    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String nombre,
+                            String email, String rol, String passwordHash) {
+        this.id = id;
+        this.opticaId = opticaId;
+        this.opticaNombre = opticaNombre;
+        this.nombre = nombre;
+        this.email = email;
+        this.rol = rol;
+        this.passwordHash = passwordHash;
+    }
+
+    public static UsuarioPrincipal desde(Usuario usuario) {
+        return new UsuarioPrincipal(
+                usuario.getId(),
+                usuario.getOptica().getId(),
+                usuario.getOptica().getNombre(),
+                usuario.getNombre(),
+                usuario.getEmail(),
+                usuario.getRol(),
+                usuario.getPasswordHash()
+        );
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public Long getOpticaId() {
+        return opticaId;
+    }
+
+    public String getOpticaNombre() {
+        return opticaNombre;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public String getRol() {
+        return rol;
+    }
+
+    public boolean esAdmin() {
+        return "ADMIN_OPTICA".equals(rol);
+    }
+
+    @Override
+    public Collection<? extends GrantedAuthority> getAuthorities() {
+        return List.of(new SimpleGrantedAuthority("ROLE_" + rol));
+    }
+
+    @Override
+    public String getPassword() {
+        return passwordHash;
+    }
+
+    @Override
+    public String getUsername() {
+        return email;
+    }
+
+    @Override
+    public boolean isAccountNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isAccountNonLocked() {
+        return true;
+    }
+
+    @Override
+    public boolean isCredentialsNonExpired() {
+        return true;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return true;
+    }
+}
