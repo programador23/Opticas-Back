@@ -26,17 +26,18 @@ public class ServicioJwt {
 
     public String generar(UsuarioPrincipal principal) {
         Instant ahora = Instant.now();
-        return Jwts.builder()
+        var constructor = Jwts.builder()
                 .subject(String.valueOf(principal.getId()))
-                .claim("opticaId", principal.getOpticaId())
-                .claim("opticaNombre", principal.getOpticaNombre())
                 .claim("rol", principal.getRol())
                 .claim("email", principal.getEmail())
                 .claim("nombre", principal.getNombre())
                 .issuedAt(Date.from(ahora))
-                .expiration(Date.from(ahora.plus(minutosExpiracion, ChronoUnit.MINUTES)))
-                .signWith(clave)
-                .compact();
+                .expiration(Date.from(ahora.plus(minutosExpiracion, ChronoUnit.MINUTES)));
+        if (principal.getOpticaId() != null) {
+            constructor.claim("opticaId", principal.getOpticaId())
+                    .claim("opticaNombre", principal.getOpticaNombre());
+        }
+        return constructor.signWith(clave).compact();
     }
 
     public UsuarioPrincipal validar(String token) {
@@ -46,9 +47,10 @@ public class ServicioJwt {
                 .parseSignedClaims(token)
                 .getPayload();
 
+        Number opticaId = claims.get("opticaId", Number.class);
         return new UsuarioPrincipal(
                 Long.valueOf(claims.getSubject()),
-                claims.get("opticaId", Number.class).longValue(),
+                opticaId == null ? null : opticaId.longValue(),
                 claims.get("opticaNombre", String.class),
                 claims.get("nombre", String.class),
                 claims.get("email", String.class),

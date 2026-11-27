@@ -21,8 +21,9 @@ public class Usuario {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
-    @JoinColumn(name = "optica_id", nullable = false)
+    /** Nulo solo para el rol MASTER, que opera sobre cualquier optica. */
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "optica_id")
     private Optica optica;
 
     @Column(nullable = false, length = 120)
