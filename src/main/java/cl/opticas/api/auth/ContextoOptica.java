@@ -21,7 +21,12 @@ public class ContextoOptica {
     }
 
     public Long opticaId() {
-        return actual().getOpticaId();
+        Long opticaId = actual().getOpticaId();
+        if (opticaId == null) {
+            throw ApiException.solicitudInvalida(
+                    "Seleccione una optica para operar como administrador master");
+        }
+        return opticaId;
     }
 
     public Long usuarioId() {
@@ -29,8 +34,15 @@ public class ContextoOptica {
     }
 
     public void exigirAdmin() {
-        if (!actual().esAdmin()) {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esMaster()) {
             throw ApiException.prohibido("Esta operacion requiere rol ADMIN_OPTICA");
+        }
+    }
+
+    public void exigirMaster() {
+        if (!actual().esMaster()) {
+            throw ApiException.prohibido("Esta operacion requiere rol MASTER");
         }
     }
 }

@@ -1,0 +1,93 @@
+package cl.opticas.api.opticas;
+
+import cl.opticas.api.comun.ApiException;
+import cl.opticas.api.comun.Rut;
+import cl.opticas.api.comun.TipoCorrelativo;
+import cl.opticas.api.correlativos.CorrelativoRepositorio;
+import cl.opticas.api.opticas.dto.OpticaDto;
+import cl.opticas.api.opticas.dto.SolicitudOptica;
+import cl.opticas.api.usuarios.Usuario;
+import cl.opticas.api.usuarios.UsuarioRepositorio;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+@Service
+public class ServicioOpticas {
+
+    private final OpticaRepositorio opticaRepositorio;
+    private final UsuarioRepositorio usuarioRepositorio;
+    private final CorrelativoRepositorio correlativoRepositorio;
+    private final PasswordEncoder passwordEncoder;
+
+    public ServicioOpticas(OpticaRepositorio opticaRepositorio,
+                           UsuarioRepositorio usuarioRepositorio,
+                           CorrelativoRepositorio correlativoRepositorio,
+                           PasswordEncoder passwordEncoder) {
+        this.opticaRepositorio = opticaRepositorio;
+        this.usuarioRepositorio = usuarioRepositorio;
+        this.correlativoRepositorio = correlativoRepositorio;
+        this.passwordEncoder = passwordEncoder;
+    }
+
+    @Transactional(readOnly = true)
+    public List<OpticaDto> listar() {
+        return opticaRepositorio.findAllByOrderByNombreAsc().stream()
+                .map(this::mapear)
+                .toList();
+    }
+
+    @Transactional
+    public OpticaDto crear(SolicitudOptica solicitud) {
+        String rut = validarRut(solicitud.rutEmpresa());
+        if (opticaRepositorio.existsByRutEmpresa(rut)) {
+            throw ApiException.conflicto("Ya existe una optica con el RUT " + Rut.formatear(rut));
+        }
+        String email = solicitud.administradorEmail().trim().toLowerCase();
+        if (usuarioRepositorio.existsByEmailIgnoreCase(email)) {
+            throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
+        }
+
+        Optica optica = new Optica();
+        optica.setNombre(solicitud.nombre().trim());
+        optica.setRutEmpresa(rut);
+        optica.setDireccion(solicitud.direccion().trim());
+        optica.setComuna(solicitud.comuna().trim());
+        optica.setTelefono(limpiar(solicitud.telefono()));
+        optica.setActiva(true);
+        Optica guardada = opticaRepositorio.save(optica);
+
+        Usuario administrador = new Usuario();
+        administrador.setOptica(guardada);
+        administrador.setNombre(solicitud.administradorNombre().trim());
+        administrador.setEmail(email);
+        administrador.setPasswordHash(passwordEncoder.encode(solicitud.administradorPassword()));
+        administrador.setRol("ADMIN_OPTICA");
+        administrador.setActivo(true);
+        usuarioRepositorio.save(administrador);
+
+        // Toda optica nueva necesita sus secuencias de folios y ordenes.
+        correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.FOLIO_LIBRO.name());
+        correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.NUMERO_ORDEN.name());
+
+        return mapear(guardada);
+    }
+
+    private OpticaDto mapear(Optica optica) {
+        return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()));
+    }
+
+    private String validarRut(String rut) {
+        String normalizado = Rut.normalizar(rut);
+        if (normalizado == null || !Rut.esValido(normalizado)) {
+            throw ApiException.solicitudInvalida("El RUT de la empresa no es valido");
+        }
+        return normalizado;
+    }
+
+    private String limpiar(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.trim();
+    }
+}

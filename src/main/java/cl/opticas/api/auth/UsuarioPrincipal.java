@@ -1,6 +1,7 @@
 package cl.opticas.api.auth;
 
 import cl.opticas.api.usuarios.Usuario;
+import cl.opticas.api.opticas.Optica;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -34,10 +35,18 @@ public class UsuarioPrincipal implements UserDetails {
     }
 
     public static UsuarioPrincipal desde(Usuario usuario) {
+        return desde(usuario, usuario.getOptica());
+    }
+
+    /**
+     * El master no tiene optica propia: se le asigna la optica activa elegida
+     * al momento de generar el token.
+     */
+    public static UsuarioPrincipal desde(Usuario usuario, Optica optica) {
         return new UsuarioPrincipal(
                 usuario.getId(),
-                usuario.getOptica().getId(),
-                usuario.getOptica().getNombre(),
+                optica == null ? null : optica.getId(),
+                optica == null ? null : optica.getNombre(),
                 usuario.getNombre(),
                 usuario.getEmail(),
                 usuario.getRol(),
@@ -71,6 +80,11 @@ public class UsuarioPrincipal implements UserDetails {
 
     public boolean esAdmin() {
         return "ADMIN_OPTICA".equals(rol);
+    }
+
+    /** Administrador de plataforma: opera sobre cualquier optica. */
+    public boolean esMaster() {
+        return "MASTER".equals(rol);
     }
 
     @Override

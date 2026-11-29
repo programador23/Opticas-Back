@@ -1,6 +1,8 @@
 package cl.opticas.api.auth;
 
 import cl.opticas.api.comun.ApiException;
+import cl.opticas.api.opticas.Optica;
+import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -11,13 +13,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class ServicioAutenticacion {
 
     private final UsuarioRepositorio usuarioRepositorio;
+    private final OpticaRepositorio opticaRepositorio;
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
+                                 OpticaRepositorio opticaRepositorio,
                                  PasswordEncoder passwordEncoder,
                                  ServicioJwt servicioJwt) {
         this.usuarioRepositorio = usuarioRepositorio;
+        this.opticaRepositorio = opticaRepositorio;
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
     }
@@ -27,18 +32,55 @@ public class ServicioAutenticacion {
         Usuario usuario = usuarioRepositorio.findByEmailIgnoreCase(solicitud.email().trim())
                 .orElseThrow(() -> ApiException.solicitudInvalida("Correo o contrasena incorrectos"));
 
-        if (!usuario.isActivo() || !usuario.getOptica().isActiva()) {
-            throw ApiException.prohibido("La cuenta o la optica se encuentra deshabilitada");
+        if (!usuario.isActivo()) {
+            throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
         }
         if (!passwordEncoder.matches(solicitud.password(), usuario.getPasswordHash())) {
             throw ApiException.solicitudInvalida("Correo o contrasena incorrectos");
         }
 
-        UsuarioPrincipal principal = UsuarioPrincipal.desde(usuario);
-        String token = servicioJwt.generar(principal);
+        if (esMaster(usuario)) {
+            // El master no pertenece a una optica: entra sin tenant y luego
+            // elige una desde el selector.
+            return respuesta(UsuarioPrincipal.desde(usuario, null));
+        }
 
+        Optica optica = usuario.getOptica();
+        if (optica == null || !optica.isActiva()) {
+            throw ApiException.prohibido("La optica se encuentra deshabilitada");
+        }
+        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+    }
+
+    /**
+     * Emite un token nuevo para el master apuntando a la optica elegida.
+     * El opticaId nunca se toma del cliente para otros roles.
+     */
+    @Transactional(readOnly = true)
+    public RespuestaLogin cambiarOptica(UsuarioPrincipal principal, Long opticaId) {
+        if (!principal.esMaster()) {
+            throw ApiException.prohibido("Solo el administrador master puede cambiar de optica");
+        }
+        Usuario usuario = usuarioRepositorio.findById(principal.getId())
+                .orElseThrow(() -> ApiException.noEncontrado("Usuario no encontrado"));
+        if (!usuario.isActivo()) {
+            throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
+        }
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        if (!optica.isActiva()) {
+            throw ApiException.prohibido("La optica se encuentra deshabilitada");
+        }
+        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+    }
+
+    private boolean esMaster(Usuario usuario) {
+        return "MASTER".equals(usuario.getRol());
+    }
+
+    private RespuestaLogin respuesta(UsuarioPrincipal principal) {
         return new RespuestaLogin(
-                token,
+                servicioJwt.generar(principal),
                 "Bearer",
                 servicioJwt.getMinutosExpiracion() * 60,
                 new DatosSesion(
