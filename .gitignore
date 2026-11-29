@@ -1,7 +1,0 @@
-target/
-cp.txt
-*.log
-.idea/
-.vscode/
-*.iml
-.DS_Store
