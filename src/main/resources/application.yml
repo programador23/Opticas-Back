@@ -2,11 +2,16 @@ spring:
   application:
     name: optica-api
   datasource:
+    # En Cloud Run usar DB_URL apuntando a Cloud SQL (ver .env.example).
+    # El default solo sirve para desarrollo local.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/opticas}
     username: ${DB_USER:opticas}
     password: ${DB_PASSWORD:opticas}
     hikari:
       maximum-pool-size: 10
+      # Falla en 10s en vez de 30s para que el error salga rápido en los logs.
+      connection-timeout: 10000
+      initialization-fail-timeout: 10000
   jpa:
     open-in-view: false
     hibernate:
