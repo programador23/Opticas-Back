@@ -32,12 +32,28 @@ if [[ -z "${JWT_SECRET:-}" ]]; then
   exit 1
 fi
 
+# Cloud Run no permite convertir una variable de entorno que apunta a un
+# secreto en un valor literal ("already been set with a different type").
+# Si el servicio ya existia con las variables definidas de otra forma, hay
+# que quitarlas antes de volver a crearlas.
+limpiar_variables() {
+  local vars="DB_URL,DB_USER,DB_PASSWORD,JWT_SECRET,CORS_ORIGINS"
+  gcloud run services update "${SERVICIO}" \
+    --project "${PROYECTO}" --region "${REGION}" \
+    --remove-env-vars "${vars}" >/dev/null 2>&1 || true
+  gcloud run services update "${SERVICIO}" \
+    --project "${PROYECTO}" --region "${REGION}" \
+    --remove-secrets "${vars}" >/dev/null 2>&1 || true
+}
+
 DB_URL="jdbc:postgresql:///${BASE_DATOS}?cloudSqlInstance=${INSTANCIA}&socketFactory=com.google.cloud.sql.postgres.SocketFactory&socketFactoryArg=${INSTANCIA}&connectRetries=3"
 
 echo
 echo "Desplegando ${SERVICIO} en ${PROYECTO} / ${REGION} ..."
 echo "Origen: $(pwd)"
 echo
+
+limpiar_variables
 
 # El delimitador ^@^ evita que las comas de CORS_ORIGINS se interpreten
 # como separador de variables.
