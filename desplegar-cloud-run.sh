@@ -77,4 +77,17 @@ URL="$(gcloud run services describe "${SERVICIO}" \
   --format='value(status.url)')"
 echo "URL: ${URL}"
 sleep 10
-curl -s -o /dev/null -w "health: %{http_code}\n" "${URL}/actuator/health"
+
+# La revision placeholder de Cloud Run responde 200 a cualquier ruta, asi que
+# el codigo HTTP por si solo no sirve: hay que validar el Content-Type.
+SALUD="$(curl -s -o /dev/null -w '%{http_code} %{content_type}' "${URL}/actuator/health")"
+echo "health: ${SALUD}"
+
+if [[ "${SALUD}" != 200*json* ]]; then
+  echo
+  echo "ADVERTENCIA: la respuesta no parece de la API (se esperaba JSON)."
+  echo "El servicio podria seguir sirviendo la revision placeholder."
+  echo "Revisar con:"
+  echo "  gcloud run revisions list --service ${SERVICIO} --project ${PROYECTO} --region ${REGION}"
+  exit 1
+fi
