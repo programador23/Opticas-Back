@@ -1,0 +1,20 @@
+# Archivos que NO se suben a Cloud Build al desplegar con --source.
+# Sin este archivo gcloud sube todo el directorio (incluido target/ y los
+# volcados SQL), lo que hace el despliegue lento y propenso a errores.
+.git
+.github
+.gitignore
+target
+cp.txt
+*.md
+.dockerignore
+.gcloudignore
+.env
+.env.local
+.idea
+.vscode
+
+# Solo los volcados SQL de la raiz. OJO: no usar "*.sql" a secas, porque
+# tambien excluiria src/main/resources/db/migration/*.sql y el contenedor
+# se construiria sin las migraciones de Flyway.
+/*.sql

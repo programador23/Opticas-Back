@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Despliega la API en Cloud Run desde Cloud Shell (Linux).
+#
+# Uso:
+#   export DB_PASSWORD='password_real'
+#   export JWT_SECRET="$(openssl rand -base64 48)"
+#   ./desplegar-cloud-run.sh
+#
+# El script se ubica siempre en la carpeta del proyecto, para que
+# "--source ." apunte al backend y no a la carpeta personal (~).
+# =====================================================================
+set -euo pipefail
+
+cd "$(dirname "$0")"
+
+PROYECTO=enfoca-optica
+REGION=southamerica-west1
+SERVICIO=opticas-back
+INSTANCIA="${PROYECTO}:${REGION}:enfoca-optica-web-instance"
+BASE_DATOS=enfoca-db
+
+if [[ -z "${DB_PASSWORD:-}" ]]; then
+  echo "ERROR: falta definir DB_PASSWORD."
+  echo "  export DB_PASSWORD='tu_password'"
+  exit 1
+fi
+
+if [[ -z "${JWT_SECRET:-}" ]]; then
+  echo "ERROR: falta definir JWT_SECRET (minimo 32 bytes)."
+  echo "  export JWT_SECRET=\"\$(openssl rand -base64 48)\""
+  exit 1
+fi
+
+DB_URL="jdbc:postgresql:///${BASE_DATOS}?cloudSqlInstance=${INSTANCIA}&socketFactory=com.google.cloud.sql.postgres.SocketFactory&socketFactoryArg=${INSTANCIA}&connectRetries=3"
+
+echo
+echo "Desplegando ${SERVICIO} en ${PROYECTO} / ${REGION} ..."
+echo "Origen: $(pwd)"
+echo
+
+# El delimitador ^@^ evita que las comas de CORS_ORIGINS se interpreten
+# como separador de variables.
+gcloud run deploy "${SERVICIO}" \
+  --source . \
+  --project "${PROYECTO}" \
+  --region "${REGION}" \
+  --platform managed \
+  --allow-unauthenticated \
+  --add-cloudsql-instances "${INSTANCIA}" \
+  --set-env-vars "^@^DB_URL=${DB_URL}@DB_USER=opticas@DB_PASSWORD=${DB_PASSWORD}@JWT_SECRET=${JWT_SECRET}@CORS_ORIGINS=https://${PROYECTO}.web.app,http://localhost:5173" \
+  --memory 1Gi \
+  --cpu 1 \
+  --timeout 300 \
+  --port 8080
+
+echo
+echo "Despliegue completado. Verificando salud del servicio..."
+sleep 10
+curl -s -o /dev/null -w "health: %{http_code}\n" \
+  "https://${SERVICIO}-${PROYECTO}.${REGION}.run.app/actuator/health"
