@@ -56,6 +56,9 @@ gcloud run deploy "${SERVICIO}" \
 
 echo
 echo "Despliegue completado. Verificando salud del servicio..."
+URL="$(gcloud run services describe "${SERVICIO}" \
+  --project "${PROYECTO}" --region "${REGION}" \
+  --format='value(status.url)')"
+echo "URL: ${URL}"
 sleep 10
-curl -s -o /dev/null -w "health: %{http_code}\n" \
-  "https://${SERVICIO}-${PROYECTO}.${REGION}.run.app/actuator/health"
+curl -s -o /dev/null -w "health: %{http_code}\n" "${URL}/actuator/health"

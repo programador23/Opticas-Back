@@ -1,0 +1,4 @@
+# Los scripts .sh se ejecutan en Cloud Shell (Linux). Si git los guarda con
+# CRLF, bash falla con "syntax error: unexpected end of file".
+*.sh text eol=lf
+*.cmd text eol=crlf
