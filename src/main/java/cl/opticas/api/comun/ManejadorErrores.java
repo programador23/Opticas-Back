@@ -8,6 +8,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -50,6 +53,12 @@ public class ManejadorErrores {
                 "La operacion viola una restriccion de integridad de datos", request, null);
     }
 
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class,
+            MissingServletRequestParameterException.class})
+    public ResponseEntity<ErrorRespuesta> manejarFormato(Exception ex, HttpServletRequest request) {
+        return construir(HttpStatus.BAD_REQUEST, "Formato de solicitud invalido", request, null);
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<ErrorRespuesta> manejarAcceso(AccessDeniedException ex, HttpServletRequest request) {
         return construir(HttpStatus.FORBIDDEN, "No tiene permisos para esta operacion", request, null);
@@ -64,7 +73,7 @@ public class ManejadorErrores {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorRespuesta> manejarGeneral(Exception ex, HttpServletRequest request) {
         return construir(HttpStatus.INTERNAL_SERVER_ERROR,
-                "Error interno del servidor: " + ex.getMessage(), request, null);
+                "Error interno del servidor", request, null);
     }
 
     private ResponseEntity<ErrorRespuesta> construir(HttpStatus estado, String mensaje,

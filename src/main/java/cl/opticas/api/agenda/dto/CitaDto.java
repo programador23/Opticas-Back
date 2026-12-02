@@ -17,7 +17,8 @@ public record CitaDto(
         LocalDateTime fin,
         EstadoCita estado,
         String notas,
-        Long recetaId
+        Long recetaId,
+        Long profesionalId
 ) {
     public static CitaDto de(Cita cita) {
         return new CitaDto(
@@ -32,7 +33,8 @@ public record CitaDto(
                 cita.getFin(),
                 cita.getEstado(),
                 cita.getNotas(),
-                cita.getRecetaId()
+                cita.getRecetaId(),
+                cita.getProfesionalId()
         );
     }
 }

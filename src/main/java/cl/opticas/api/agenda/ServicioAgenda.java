@@ -2,6 +2,9 @@ package cl.opticas.api.agenda;
 
 import cl.opticas.api.agenda.dto.CitaDto;
 import cl.opticas.api.agenda.dto.SolicitudCita;
+import cl.opticas.api.agenda.dto.SolicitudReservaPublica;
+import cl.opticas.api.clientes.ClienteRepositorio;
+import cl.opticas.api.recetas.RecetaRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.EstadoCita;
 import cl.opticas.api.comun.Rut;
@@ -9,27 +12,36 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.List;
 
 @Service
 public class ServicioAgenda {
 
     private final CitaRepositorio citaRepositorio;
+    private final ServicioProfesionales profesionales;
+    private final ClienteRepositorio clientes;
+    private final RecetaRepositorio recetas;
 
-    public ServicioAgenda(CitaRepositorio citaRepositorio) {
+    public ServicioAgenda(CitaRepositorio citaRepositorio, ServicioProfesionales profesionales,
+                          ClienteRepositorio clientes, RecetaRepositorio recetas) {
         this.citaRepositorio = citaRepositorio;
+        this.profesionales = profesionales;
+        this.clientes = clientes;
+        this.recetas = recetas;
     }
 
     @Transactional(readOnly = true)
     public List<CitaDto> delDia(Long opticaId, LocalDate fecha, String profesional) {
-        LocalDate dia = fecha == null ? LocalDate.now() : fecha;
+        LocalDate dia = fecha == null ? LocalDate.now(ServicioProfesionales.ZONA) : fecha;
         return buscarRango(opticaId, dia, 1, profesional)
                 .stream().map(CitaDto::de).toList();
     }
 
     @Transactional(readOnly = true)
     public List<CitaDto> deSemana(Long opticaId, LocalDate desde, String profesional) {
-        LocalDate inicio = desde == null ? LocalDate.now() : desde;
+        LocalDate inicio = desde == null ? LocalDate.now(ServicioProfesionales.ZONA) : desde;
         return buscarRango(opticaId, inicio, 7, profesional)
                 .stream().map(CitaDto::de).toList();
     }
@@ -45,23 +57,25 @@ public class ServicioAgenda {
 
     @Transactional
     public CitaDto crear(Long opticaId, SolicitudCita solicitud) {
-        if (!solicitud.fin().isAfter(solicitud.inicio())) {
-            throw ApiException.solicitudInvalida("La hora de termino debe ser posterior a la de inicio");
-        }
+        profesionales.bloquear(opticaId, false);
+        Profesional profesional = profesionales.obtener(opticaId, solicitud.profesionalId(), true);
+        validarReferencias(opticaId, solicitud);
+        profesionales.validarTurno(profesional, solicitud.inicio(), solicitud.fin(), null);
         Cita cita = new Cita();
         cita.setOpticaId(opticaId);
-        aplicar(cita, solicitud);
+        aplicar(cita, solicitud, profesional);
         return CitaDto.de(citaRepositorio.save(cita));
     }
 
     @Transactional
     public CitaDto actualizar(Long id, Long opticaId, SolicitudCita solicitud) {
-        if (!solicitud.fin().isAfter(solicitud.inicio())) {
-            throw ApiException.solicitudInvalida("La hora de termino debe ser posterior a la de inicio");
-        }
+        profesionales.bloquear(opticaId, false);
         Cita cita = citaRepositorio.findByIdAndOpticaId(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cita no encontrada"));
-        aplicar(cita, solicitud);
+        Profesional profesional = profesionales.obtener(opticaId, solicitud.profesionalId(), true);
+        validarReferencias(opticaId, solicitud);
+        profesionales.validarTurno(profesional, solicitud.inicio(), solicitud.fin(), id);
+        aplicar(cita, solicitud, profesional);
         return CitaDto.de(citaRepositorio.save(cita));
     }
 
@@ -70,19 +84,60 @@ public class ServicioAgenda {
         if (estado == null) {
             throw ApiException.solicitudInvalida("Debe indicar el estado de la cita");
         }
+        profesionales.bloquear(opticaId, false);
         Cita cita = citaRepositorio.findByIdAndOpticaId(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cita no encontrada"));
+        if (cita.getEstado() == EstadoCita.CANCELADA && estado != EstadoCita.CANCELADA) {
+            if (cita.getProfesionalId() == null)
+                throw ApiException.conflicto("Asigne un profesional antes de reactivar la cita");
+            Profesional profesional = profesionales.obtener(opticaId, cita.getProfesionalId(), true);
+            profesionales.validarTurno(profesional, cita.getInicio(), cita.getFin(), id);
+        }
         cita.setEstado(estado);
         return CitaDto.de(citaRepositorio.save(cita));
     }
 
-    private void aplicar(Cita cita, SolicitudCita solicitud) {
+    @Transactional
+    public ReservaCreada reservar(Long opticaId, SolicitudReservaPublica solicitud) {
+        profesionales.bloquear(opticaId, true);
+        Profesional p = profesionales.obtener(opticaId, solicitud.profesionalId(), true);
+        String rut = solicitud.pacienteRut();
+        if (rut != null && !rut.isBlank() && !Rut.esValido(rut))
+            throw ApiException.solicitudInvalida("RUT invalido");
+        profesionales.validarFecha(solicitud.fecha());
+        LocalDateTime inicio = solicitud.fecha().atTime(LocalTime.parse(solicitud.hora()));
+        LocalDateTime fin = inicio.plusMinutes(p.getDuracionMinutos());
+        profesionales.validarTurno(p, inicio, fin, null);
+        Cita cita = new Cita();
+        cita.setOpticaId(opticaId);
+        cita.setProfesionalId(p.getId());
+        cita.setProfesionalNombre(p.getNombre());
+        cita.setPacienteNombre(solicitud.pacienteNombre().trim());
+        cita.setPacienteRut(rut == null || rut.isBlank() ? null : Rut.normalizar(rut));
+        cita.setPacienteTelefono(solicitud.pacienteTelefono().trim());
+        cita.setInicio(inicio);
+        cita.setFin(fin);
+        citaRepositorio.save(cita);
+        return new ReservaCreada(inicio, fin, p.getNombre());
+    }
+
+    public record ReservaCreada(LocalDateTime inicio, LocalDateTime fin, String profesionalNombre) {}
+
+    private void validarReferencias(Long opticaId, SolicitudCita solicitud) {
+        if (solicitud.clienteId() != null && clientes.findByIdAndOpticaId(solicitud.clienteId(), opticaId).isEmpty())
+            throw ApiException.noEncontrado("Cliente no encontrado");
+        if (solicitud.recetaId() != null && recetas.findByIdAndOpticaId(solicitud.recetaId(), opticaId).isEmpty())
+            throw ApiException.noEncontrado("Receta no encontrada");
+    }
+
+    private void aplicar(Cita cita, SolicitudCita solicitud, Profesional profesional) {
         cita.setClienteId(solicitud.clienteId());
         cita.setPacienteNombre(solicitud.pacienteNombre().trim());
         cita.setPacienteRut(solicitud.pacienteRut() == null || solicitud.pacienteRut().isBlank()
                 ? null : Rut.normalizar(solicitud.pacienteRut()));
         cita.setPacienteTelefono(solicitud.pacienteTelefono());
-        cita.setProfesionalNombre(solicitud.profesionalNombre().trim());
+        cita.setProfesionalId(profesional.getId());
+        cita.setProfesionalNombre(profesional.getNombre());
         cita.setBox(solicitud.box());
         cita.setInicio(solicitud.inicio());
         cita.setFin(solicitud.fin());

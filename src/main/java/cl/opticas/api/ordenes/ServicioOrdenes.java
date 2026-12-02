@@ -148,7 +148,7 @@ public class ServicioOrdenes {
         if (nuevoEstado == null) {
             throw ApiException.solicitudInvalida("Debe indicar el nuevo estado");
         }
-        Orden orden = ordenRepositorio.findByIdAndOpticaId(id, opticaId)
+        Orden orden = ordenRepositorio.bloquearPorIdYOptica(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
 
         if (orden.getEstado() == EstadoOrden.ANULADA) {
@@ -181,7 +181,7 @@ public class ServicioOrdenes {
     /** Registra un abono adicional o el pago final del saldo. */
     @Transactional
     public OrdenDto registrarPago(Long id, Long opticaId, Long usuarioId, SolicitudOrden.PagoSolicitud solicitud) {
-        Orden orden = ordenRepositorio.findByIdAndOpticaId(id, opticaId)
+        Orden orden = ordenRepositorio.bloquearPorIdYOptica(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
 
         if (orden.getEstado() == EstadoOrden.ANULADA) {

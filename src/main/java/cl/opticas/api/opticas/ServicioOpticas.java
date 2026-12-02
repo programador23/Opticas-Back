@@ -52,6 +52,7 @@ public class ServicioOpticas {
 
         Optica optica = new Optica();
         optica.setNombre(solicitud.nombre().trim());
+        optica.setSlug(opticaRepositorio.generarSlug(optica.getNombre()));
         optica.setRutEmpresa(rut);
         optica.setDireccion(solicitud.direccion().trim());
         optica.setComuna(solicitud.comuna().trim());
@@ -74,6 +75,22 @@ public class ServicioOpticas {
 
         return mapear(guardada);
     }
+
+    @Transactional(readOnly = true)
+    public EnlaceAgenda enlace(Long opticaId) {
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        return new EnlaceAgenda(optica.getSlug());
+    }
+
+    @Transactional(readOnly = true)
+    public Long idDeSlugActivo(String slug) {
+        return opticaRepositorio.findBySlugAndActivaTrue(slug)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"))
+                .getId();
+    }
+
+    public record EnlaceAgenda(String slug) {}
 
     private OpticaDto mapear(Optica optica) {
         return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()));

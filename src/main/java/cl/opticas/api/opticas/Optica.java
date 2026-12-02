@@ -20,6 +20,9 @@ public class Optica {
     @Column(nullable = false, length = 150)
     private String nombre;
 
+    @Column(nullable = false, length = 180, updatable = false)
+    private String slug;
+
     @Column(name = "rut_empresa", nullable = false, length = 20)
     private String rutEmpresa;
 
@@ -53,6 +56,10 @@ public class Optica {
     public void setNombre(String nombre) {
         this.nombre = nombre;
     }
+
+    public String getSlug() { return slug; }
+
+    public void setSlug(String slug) { this.slug = slug; }
 
     public String getRutEmpresa() {
         return rutEmpresa;

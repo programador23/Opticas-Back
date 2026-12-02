@@ -1,10 +1,12 @@
 package cl.opticas.api.ordenes;
 
 import cl.opticas.api.comun.EstadoOrden;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -16,6 +18,11 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
         JpaSpecificationExecutor<Orden> {
 
     Optional<Orden> findByIdAndOpticaId(Long id, Long opticaId);
+
+    /** Serializa las modificaciones de la orden, incluido su costo total. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Orden o WHERE o.id = :id AND o.opticaId = :opticaId")
+    Optional<Orden> bloquearPorIdYOptica(@Param("id") Long id, @Param("opticaId") Long opticaId);
 
     List<Orden> findByOpticaIdAndClienteIdOrderByIdDesc(Long opticaId, Long clienteId);
 

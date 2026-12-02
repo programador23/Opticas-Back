@@ -2,6 +2,7 @@ package cl.opticas.api.agenda;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
@@ -11,6 +12,26 @@ import java.util.Optional;
 public interface CitaRepositorio extends JpaRepository<Cita, Long> {
 
     Optional<Cita> findByIdAndOpticaId(Long id, Long opticaId);
+
+    @Query("""
+            SELECT c FROM Cita c WHERE c.opticaId = :opticaId
+              AND (c.profesionalId = :profesionalId OR
+                  (c.profesionalId IS NULL AND LOWER(TRIM(c.profesionalNombre)) = LOWER(TRIM(:nombre))))
+              AND c.estado <> cl.opticas.api.comun.EstadoCita.CANCELADA
+              AND c.inicio < :hasta AND c.fin > :desde
+            """)
+    List<Cita> solapadas(@Param("opticaId") Long opticaId, @Param("profesionalId") Long profesionalId,
+                         @Param("nombre") String nombre, @Param("desde") LocalDateTime desde,
+                         @Param("hasta") LocalDateTime hasta);
+
+    @Modifying
+    @Query("""
+            UPDATE Cita c SET c.profesionalId = :profesionalId
+            WHERE c.opticaId = :opticaId AND c.profesionalId IS NULL
+              AND LOWER(TRIM(c.profesionalNombre)) = LOWER(TRIM(:nombre))
+            """)
+    int asociarHistoricas(@Param("opticaId") Long opticaId, @Param("profesionalId") Long profesionalId,
+                          @Param("nombre") String nombre);
 
     @Query("""
             SELECT c FROM Cita c

@@ -2,6 +2,7 @@ package cl.opticas.api.reportes.exportacion;
 
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.reportes.dto.ReporteMargenesDto;
+import cl.opticas.api.reportes.dto.ReporteMensualDto;
 import org.apache.poi.ss.usermodel.BorderStyle;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.CellStyle;
@@ -29,6 +30,33 @@ public class ExportadorReporteMargenes {
     private static final String[] COLUMNAS = {
             "Orden", "Cliente", "Fecha", "Estado",
             "Venta CLP", "Costo CLP", "Utilidad CLP", "Margen %"};
+
+    public byte[] excelMensual(Optica optica, ReporteMensualDto reporte) {
+        try (Workbook libro = new XSSFWorkbook(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {
+            Sheet hoja = libro.createSheet("Ventas mensuales");
+            hoja.createRow(0).createCell(0).setCellValue(optica.getNombre() + " - Ventas mensuales");
+            Row cabecera = hoja.createRow(2);
+            String[] columnas = {"Mes", "Ventas CLP", "Costos CLP", "Utilidad CLP"};
+            for (int i = 0; i < columnas.length; i++) {
+                cabecera.createCell(i).setCellValue(columnas[i]);
+            }
+            CellStyle moneda = libro.createCellStyle();
+            moneda.setDataFormat(libro.createDataFormat().getFormat("#,##0"));
+            int numeroFila = 3;
+            for (ReporteMensualDto.MesDto mes : reporte.meses()) {
+                Row fila = hoja.createRow(numeroFila++);
+                fila.createCell(0).setCellValue(mes.mes());
+                escribirMoneda(fila, 1, mes.ventasClp(), moneda);
+                escribirMoneda(fila, 2, mes.costosClp(), moneda);
+                escribirMoneda(fila, 3, mes.utilidadClp(), moneda);
+            }
+            for (int i = 0; i < columnas.length; i++) hoja.autoSizeColumn(i);
+            libro.write(salida);
+            return salida.toByteArray();
+        } catch (IOException ex) {
+            throw new IllegalStateException("No fue posible generar el Excel del reporte mensual", ex);
+        }
+    }
 
     public byte[] excel(Optica optica, ReporteMargenesDto reporte) {
         try (Workbook libro = new XSSFWorkbook(); ByteArrayOutputStream salida = new ByteArrayOutputStream()) {

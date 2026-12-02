@@ -16,7 +16,6 @@ public record SolicitudCita(
         @Size(max = 20) String pacienteRut,
         @Size(max = 30) String pacienteTelefono,
 
-        @NotBlank(message = "El profesional es obligatorio")
         @Size(max = 150)
         String profesionalNombre,
 
@@ -30,6 +29,7 @@ public record SolicitudCita(
 
         String notas,
 
-        Long recetaId
+        Long recetaId,
+        @NotNull(message = "El profesional es obligatorio") Long profesionalId
 ) {
 }

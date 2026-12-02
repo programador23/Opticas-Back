@@ -39,6 +39,9 @@ public class Cita {
     @Column(name = "profesional_nombre", nullable = false, length = 150)
     private String profesionalNombre;
 
+    @Column(name = "profesional_id")
+    private Long profesionalId;
+
     @Column(length = 40)
     private String box;
 
@@ -112,6 +115,9 @@ public class Cita {
     public String getProfesionalNombre() {
         return profesionalNombre;
     }
+
+    public Long getProfesionalId() { return profesionalId; }
+    public void setProfesionalId(Long profesionalId) { this.profesionalId = profesionalId; }
 
     public void setProfesionalNombre(String profesionalNombre) {
         this.profesionalNombre = profesionalNombre;

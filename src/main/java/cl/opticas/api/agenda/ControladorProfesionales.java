@@ -1,0 +1,43 @@
+package cl.opticas.api.agenda;
+
+import cl.opticas.api.agenda.dto.ProfesionalDto;
+import cl.opticas.api.agenda.dto.SolicitudProfesional;
+import cl.opticas.api.auth.ContextoOptica;
+import cl.opticas.api.opticas.ServicioOpticas;
+import jakarta.validation.Valid;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/agenda")
+public class ControladorProfesionales {
+    private final ServicioProfesionales servicio;
+    private final ContextoOptica contexto;
+    private final ServicioOpticas opticas;
+    public ControladorProfesionales(ServicioProfesionales servicio, ContextoOptica contexto, ServicioOpticas opticas) {
+        this.servicio = servicio;
+        this.contexto = contexto;
+        this.opticas = opticas;
+    }
+    @GetMapping("/enlace")
+    public ServicioOpticas.EnlaceAgenda enlace() { return opticas.enlace(contexto.opticaId()); }
+    @GetMapping("/profesionales")
+    public List<ProfesionalDto> listar() { return servicio.listar(contexto.opticaId()); }
+    @PostMapping("/profesionales")
+    public ProfesionalDto crear(@Valid @RequestBody SolicitudProfesional solicitud) {
+        contexto.exigirAdmin();
+        return servicio.guardar(contexto.opticaId(), null, solicitud);
+    }
+    @PutMapping("/profesionales/{id}")
+    public ProfesionalDto actualizar(@PathVariable Long id, @Valid @RequestBody SolicitudProfesional solicitud) {
+        contexto.exigirAdmin();
+        return servicio.guardar(contexto.opticaId(), id, solicitud);
+    }
+    @GetMapping("/disponibilidad")
+    public List<String> disponibilidad(@RequestParam Long profesionalId,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        return servicio.disponibilidad(contexto.opticaId(), profesionalId, fecha, false);
+    }
+}
