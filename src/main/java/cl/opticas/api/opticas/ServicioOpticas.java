@@ -5,6 +5,7 @@ import cl.opticas.api.comun.Rut;
 import cl.opticas.api.comun.TipoCorrelativo;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.OpticaDto;
+import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
@@ -74,6 +75,25 @@ public class ServicioOpticas {
         correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.NUMERO_ORDEN.name());
 
         return mapear(guardada);
+    }
+
+    @Transactional
+    public OpticaDto actualizar(Long id, SolicitudActualizacionOptica solicitud) {
+        Optica optica = opticaRepositorio.findById(id)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        String rut = validarRut(solicitud.rutEmpresa());
+        if (!rut.equals(optica.getRutEmpresa())) {
+            opticaRepositorio.findByRutEmpresa(rut).ifPresent(existente -> {
+                throw ApiException.conflicto("Ya existe una optica con el RUT " + Rut.formatear(rut));
+            });
+        }
+        optica.setNombre(solicitud.nombre().trim());
+        optica.setRutEmpresa(rut);
+        optica.setDireccion(solicitud.direccion().trim());
+        optica.setComuna(solicitud.comuna().trim());
+        optica.setTelefono(limpiar(solicitud.telefono()));
+        optica.setActiva(solicitud.activa());
+        return mapear(opticaRepositorio.save(optica));
     }
 
     @Transactional(readOnly = true)

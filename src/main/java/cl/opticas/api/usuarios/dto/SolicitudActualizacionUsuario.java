@@ -1,0 +1,25 @@
+package cl.opticas.api.usuarios.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+/** Actualizacion de los datos de un usuario (sin contrasena). */
+public record SolicitudActualizacionUsuario(
+        @NotBlank(message = "El nombre es obligatorio")
+        @Size(max = 120)
+        String nombre,
+
+        @NotBlank(message = "El correo es obligatorio")
+        @Email(message = "El correo no tiene un formato valido")
+        @Size(max = 150)
+        String email,
+
+        @NotBlank(message = "El rol es obligatorio")
+        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR", message = "El rol debe ser ADMIN_OPTICA o VENDEDOR")
+        String rol,
+
+        boolean activo
+) {
+}

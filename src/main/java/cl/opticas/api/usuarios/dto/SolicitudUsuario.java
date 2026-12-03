@@ -1,0 +1,27 @@
+package cl.opticas.api.usuarios.dto;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+/** Alta de un usuario dentro de una optica. Solo la usa el administrador master. */
+public record SolicitudUsuario(
+        @NotBlank(message = "El nombre es obligatorio")
+        @Size(max = 120)
+        String nombre,
+
+        @NotBlank(message = "El correo es obligatorio")
+        @Email(message = "El correo no tiene un formato valido")
+        @Size(max = 150)
+        String email,
+
+        @NotBlank(message = "La contrasena es obligatoria")
+        @Size(min = 8, max = 72, message = "La contrasena debe tener al menos 8 caracteres")
+        String password,
+
+        @NotBlank(message = "El rol es obligatorio")
+        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR", message = "El rol debe ser ADMIN_OPTICA o VENDEDOR")
+        String rol
+) {
+}
