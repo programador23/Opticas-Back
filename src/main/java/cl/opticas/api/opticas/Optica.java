@@ -38,6 +38,10 @@ public class Optica {
     @Column(nullable = false)
     private boolean activa = true;
 
+    /** Color de marca de la optica en formato #RRGGBB. */
+    @Column(name = "color_marca", nullable = false, length = 7)
+    private String colorMarca = "#254EEB";
+
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn = LocalDateTime.now();
 
@@ -99,6 +103,14 @@ public class Optica {
 
     public void setActiva(boolean activa) {
         this.activa = activa;
+    }
+
+    public String getColorMarca() {
+        return colorMarca;
+    }
+
+    public void setColorMarca(String colorMarca) {
+        this.colorMarca = colorMarca;
     }
 
     public LocalDateTime getCreadoEn() {

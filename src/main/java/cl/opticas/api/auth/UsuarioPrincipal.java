@@ -18,20 +18,28 @@ public class UsuarioPrincipal implements UserDetails {
     private final Long id;
     private final Long opticaId;
     private final String opticaNombre;
+    private final String opticaColor;
     private final String nombre;
     private final String email;
     private final String rol;
     private final String passwordHash;
 
-    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String nombre,
-                            String email, String rol, String passwordHash) {
+    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
+                            String nombre, String email, String rol, String passwordHash) {
         this.id = id;
         this.opticaId = opticaId;
         this.opticaNombre = opticaNombre;
+        this.opticaColor = opticaColor;
         this.nombre = nombre;
         this.email = email;
         this.rol = rol;
         this.passwordHash = passwordHash;
+    }
+
+    /** Compatibilidad con llamadas que aun no indican color de optica. */
+    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String nombre,
+                            String email, String rol, String passwordHash) {
+        this(id, opticaId, opticaNombre, null, nombre, email, rol, passwordHash);
     }
 
     public static UsuarioPrincipal desde(Usuario usuario) {
@@ -47,6 +55,7 @@ public class UsuarioPrincipal implements UserDetails {
                 usuario.getId(),
                 optica == null ? null : optica.getId(),
                 optica == null ? null : optica.getNombre(),
+                optica == null ? null : optica.getColorMarca(),
                 usuario.getNombre(),
                 usuario.getEmail(),
                 usuario.getRol(),
@@ -64,6 +73,10 @@ public class UsuarioPrincipal implements UserDetails {
 
     public String getOpticaNombre() {
         return opticaNombre;
+    }
+
+    public String getOpticaColor() {
+        return opticaColor;
     }
 
     public String getNombre() {

@@ -2,6 +2,7 @@ package cl.opticas.api.opticas;
 
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
+import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -24,5 +25,39 @@ class ServicioOpticasTest {
         assertEquals(42L, servicio.idDeSlugActivo("vision-clara"));
         assertThrows(ApiException.class, () -> servicio.idDeSlugActivo("inactiva"));
         verify(repositorio, never()).findById(anyLong());
+    }
+
+    @Test
+    void normalizaElColorDeMarcaAlActualizar() {
+        OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
+        ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
+                mock(CorrelativoRepositorio.class), mock(PasswordEncoder.class));
+        Optica optica = new Optica();
+        optica.setId(7L);
+        optica.setRutEmpresa("761234560");
+        when(repositorio.findById(7L)).thenReturn(Optional.of(optica));
+        when(repositorio.save(any(Optica.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        servicio.actualizar(7L, new SolicitudActualizacionOptica("Optica", "76.123.456-0",
+                "Calle 1", "Nunoa", null, "#16a34a", true));
+
+        assertEquals("#16A34A", optica.getColorMarca());
+    }
+
+    @Test
+    void usaElColorPorDefectoCuandoNoSeIndica() {
+        OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
+        ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
+                mock(CorrelativoRepositorio.class), mock(PasswordEncoder.class));
+        Optica optica = new Optica();
+        optica.setId(7L);
+        optica.setRutEmpresa("761234560");
+        when(repositorio.findById(7L)).thenReturn(Optional.of(optica));
+        when(repositorio.save(any(Optica.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        servicio.actualizar(7L, new SolicitudActualizacionOptica("Optica", "76.123.456-0",
+                "Calle 1", "Nunoa", null, null, true));
+
+        assertEquals("#254EEB", optica.getColorMarca());
     }
 }

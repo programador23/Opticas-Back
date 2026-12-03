@@ -38,7 +38,8 @@ public class ControladorAutenticacion {
                 principal.getEmail(),
                 principal.getRol(),
                 principal.getOpticaId(),
-                principal.getOpticaNombre()
+                principal.getOpticaNombre(),
+                principal.getOpticaColor()
         );
     }
 

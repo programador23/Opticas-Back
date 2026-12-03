@@ -155,11 +155,12 @@ public class ServicioProfesionales {
     @Transactional(readOnly = true)
     public ReservaInfo info(Long opticaId) {
         Optica optica = opticaActiva(opticaId);
-        return new ReservaInfo(optica.getNombre(), profesionales.findByOpticaIdOrderByNombreAsc(opticaId).stream()
+        return new ReservaInfo(optica.getNombre(), optica.getColorMarca(),
+                profesionales.findByOpticaIdOrderByNombreAsc(opticaId).stream()
                 .filter(Profesional::isActivo)
                 .map(p -> new ProfesionalPublico(p.getId(), p.getNombre(), p.getDuracionMinutos())).toList());
     }
 
     public record ProfesionalPublico(Long id, String nombre, int duracionMinutos) {}
-    public record ReservaInfo(String nombre, List<ProfesionalPublico> profesionales) {}
+    public record ReservaInfo(String nombre, String colorMarca, List<ProfesionalPublico> profesionales) {}
 }

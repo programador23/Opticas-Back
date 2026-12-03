@@ -13,6 +13,7 @@ public record OpticaDto(
         String comuna,
         String telefono,
         boolean activa,
+        String colorMarca,
         LocalDateTime creadoEn
 ) {
     public static OpticaDto de(Optica optica, String rutFormateado) {
@@ -25,6 +26,7 @@ public record OpticaDto(
                 optica.getComuna(),
                 optica.getTelefono(),
                 optica.isActiva(),
+                optica.getColorMarca(),
                 optica.getCreadoEn()
         );
     }

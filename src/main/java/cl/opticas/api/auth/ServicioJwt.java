@@ -35,7 +35,8 @@ public class ServicioJwt {
                 .expiration(Date.from(ahora.plus(minutosExpiracion, ChronoUnit.MINUTES)));
         if (principal.getOpticaId() != null) {
             constructor.claim("opticaId", principal.getOpticaId())
-                    .claim("opticaNombre", principal.getOpticaNombre());
+                    .claim("opticaNombre", principal.getOpticaNombre())
+                    .claim("opticaColor", principal.getOpticaColor());
         }
         return constructor.signWith(clave).compact();
     }
@@ -52,6 +53,7 @@ public class ServicioJwt {
                 Long.valueOf(claims.getSubject()),
                 opticaId == null ? null : opticaId.longValue(),
                 claims.get("opticaNombre", String.class),
+                claims.get("opticaColor", String.class),
                 claims.get("nombre", String.class),
                 claims.get("email", String.class),
                 claims.get("rol", String.class),

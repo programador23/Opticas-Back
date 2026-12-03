@@ -18,6 +18,8 @@ import java.util.List;
 @Service
 public class ServicioOpticas {
 
+    private static final String COLOR_MARCA_POR_DEFECTO = "#254EEB";
+
     private final OpticaRepositorio opticaRepositorio;
     private final UsuarioRepositorio usuarioRepositorio;
     private final CorrelativoRepositorio correlativoRepositorio;
@@ -58,6 +60,7 @@ public class ServicioOpticas {
         optica.setDireccion(solicitud.direccion().trim());
         optica.setComuna(solicitud.comuna().trim());
         optica.setTelefono(limpiar(solicitud.telefono()));
+        optica.setColorMarca(colorMarca(solicitud.colorMarca()));
         optica.setActiva(true);
         Optica guardada = opticaRepositorio.save(optica);
 
@@ -92,6 +95,7 @@ public class ServicioOpticas {
         optica.setDireccion(solicitud.direccion().trim());
         optica.setComuna(solicitud.comuna().trim());
         optica.setTelefono(limpiar(solicitud.telefono()));
+        optica.setColorMarca(colorMarca(solicitud.colorMarca()));
         optica.setActiva(solicitud.activa());
         return mapear(opticaRepositorio.save(optica));
     }
@@ -126,5 +130,13 @@ public class ServicioOpticas {
 
     private String limpiar(String valor) {
         return valor == null || valor.isBlank() ? null : valor.trim();
+    }
+
+    /** Normaliza el color de marca a #RRGGBB en mayusculas; sin valor usa el azul de Enfoca. */
+    private String colorMarca(String valor) {
+        if (valor == null || valor.isBlank()) {
+            return COLOR_MARCA_POR_DEFECTO;
+        }
+        return valor.trim().toUpperCase();
     }
 }

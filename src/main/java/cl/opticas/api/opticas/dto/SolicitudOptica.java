@@ -2,6 +2,7 @@ package cl.opticas.api.opticas.dto;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -26,6 +27,9 @@ public record SolicitudOptica(
 
         @Size(max = 30)
         String telefono,
+
+        @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "El color debe tener el formato #RRGGBB")
+        String colorMarca,
 
         @NotBlank(message = "El nombre del administrador es obligatorio")
         @Size(max = 120)

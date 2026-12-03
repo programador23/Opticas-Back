@@ -42,7 +42,7 @@ class SeguridadReservaTest {
 
     @Test
     void soloRutasPublicasExplicitasNoRequierenSesion() throws Exception {
-        when(profesionales.info(10L)).thenReturn(new ServicioProfesionales.ReservaInfo("Optica",
+        when(profesionales.info(10L)).thenReturn(new ServicioProfesionales.ReservaInfo("Optica", "#254EEB",
                 List.of(new ServicioProfesionales.ProfesionalPublico(1L, "Ana", 30))));
         mvc.perform(get("/api/publico/opticas/vision-clara/reserva"))
                 .andExpect(status().isOk())
