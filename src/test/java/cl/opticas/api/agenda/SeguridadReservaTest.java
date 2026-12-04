@@ -1,5 +1,7 @@
 package cl.opticas.api.agenda;
 
+import cl.opticas.api.auditoria.InterceptorAuditoria;
+import cl.opticas.api.auditoria.ServicioAuditoria;
 import cl.opticas.api.auth.ContextoOptica;
 import cl.opticas.api.auth.FiltroJwt;
 import cl.opticas.api.auth.ServicioJwt;
@@ -26,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest({ControladorReservaPublica.class, ControladorProfesionales.class, ControladorAgenda.class})
-@Import({ConfiguracionSeguridad.class, FiltroJwt.class})
+@Import({ConfiguracionSeguridad.class, FiltroJwt.class, InterceptorAuditoria.class})
 class SeguridadReservaTest {
     @Autowired MockMvc mvc;
     @MockBean ServicioProfesionales profesionales;
@@ -34,6 +36,7 @@ class SeguridadReservaTest {
     @MockBean ContextoOptica contexto;
     @MockBean ServicioJwt jwt;
     @MockBean ServicioOpticas opticas;
+    @MockBean ServicioAuditoria servicioAuditoria;
 
     @BeforeEach
     void opticaActiva() {

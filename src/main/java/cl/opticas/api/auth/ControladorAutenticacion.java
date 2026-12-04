@@ -1,5 +1,7 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.auditoria.ServicioAuditoria;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -16,17 +18,28 @@ public class ControladorAutenticacion {
 
     private final ServicioAutenticacion servicioAutenticacion;
     private final ContextoOptica contextoOptica;
+    private final ServicioAuditoria servicioAuditoria;
 
     public ControladorAutenticacion(ServicioAutenticacion servicioAutenticacion,
-                                    ContextoOptica contextoOptica) {
+                                    ContextoOptica contextoOptica,
+                                    ServicioAuditoria servicioAuditoria) {
         this.servicioAutenticacion = servicioAutenticacion;
         this.contextoOptica = contextoOptica;
+        this.servicioAuditoria = servicioAuditoria;
     }
 
     @PostMapping("/login")
-    public ServicioAutenticacion.RespuestaLogin login(@Valid @RequestBody SolicitudLogin solicitud) {
-        return servicioAutenticacion.login(
-                new ServicioAutenticacion.SolicitudLogin(solicitud.email(), solicitud.password()));
+    public ServicioAutenticacion.RespuestaLogin login(@Valid @RequestBody SolicitudLogin solicitud,
+                                                      HttpServletRequest request) {
+        try {
+            ServicioAutenticacion.RespuestaLogin respuesta = servicioAutenticacion.login(
+                    new ServicioAutenticacion.SolicitudLogin(solicitud.email(), solicitud.password()));
+            servicioAuditoria.registrarLogin(solicitud.email(), true, respuesta.sesion(), request);
+            return respuesta;
+        } catch (RuntimeException ex) {
+            servicioAuditoria.registrarLogin(solicitud.email(), false, request);
+            throw ex;
+        }
     }
 
     @GetMapping("/sesion")
