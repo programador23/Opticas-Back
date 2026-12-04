@@ -1,6 +1,7 @@
 package cl.opticas.api.opticas.dto;
 
 import cl.opticas.api.opticas.Optica;
+import cl.opticas.api.suscripciones.dto.SuscripcionDto;
 
 import java.time.LocalDateTime;
 
@@ -16,9 +17,14 @@ public record OpticaDto(
         String colorMarca,
         boolean tieneLogo,
         String logoHash,
-        LocalDateTime creadoEn
+        LocalDateTime creadoEn,
+        SuscripcionDto suscripcion
 ) {
     public static OpticaDto de(Optica optica, String rutFormateado) {
+        return de(optica, rutFormateado, null);
+    }
+
+    public static OpticaDto de(Optica optica, String rutFormateado, SuscripcionDto suscripcion) {
         return new OpticaDto(
                 optica.getId(),
                 optica.getNombre(),
@@ -31,7 +37,8 @@ public record OpticaDto(
                 optica.getColorMarca(),
                 optica.tieneLogo(),
                 optica.getLogoHash(),
-                optica.getCreadoEn()
+                optica.getCreadoEn(),
+                suscripcion
         );
     }
 }

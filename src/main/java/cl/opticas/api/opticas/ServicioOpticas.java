@@ -8,6 +8,7 @@ import cl.opticas.api.opticas.dto.OpticaDto;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
+import cl.opticas.api.suscripciones.dto.SuscripcionDto;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ServicioOpticas {
@@ -44,8 +46,9 @@ public class ServicioOpticas {
 
     @Transactional(readOnly = true)
     public List<OpticaDto> listar() {
+        Map<Long, SuscripcionDto> suscripciones = servicioSuscripciones.vigentesPorOptica();
         return opticaRepositorio.findAllByOrderByNombreAsc().stream()
-                .map(this::mapear)
+                .map(optica -> mapear(optica, suscripciones.get(optica.getId())))
                 .toList();
     }
 
@@ -133,7 +136,11 @@ public class ServicioOpticas {
     public record EnlaceAgenda(String slug) {}
 
     private OpticaDto mapear(Optica optica) {
-        return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()));
+        return mapear(optica, null);
+    }
+
+    private OpticaDto mapear(Optica optica, SuscripcionDto suscripcion) {
+        return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()), suscripcion);
     }
 
     private String validarRut(String rut) {

@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ServicioSuscripciones {
@@ -98,6 +100,29 @@ public class ServicioSuscripciones {
         Plan plan = planRepositorio.findById(suscripcion.getPlanId())
                 .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
         return SuscripcionDto.de(suscripcion, plan.getCodigo(), plan.getNombre(), hoy);
+    }
+
+    /**
+     * Suscripciones vigentes de todas las opticas, indexadas por opticaId.
+     * Se resuelve en dos consultas para no caer en N+1 al listar opticas.
+     */
+    @Transactional(readOnly = true)
+    public Map<Long, SuscripcionDto> vigentesPorOptica() {
+        LocalDate hoy = LocalDate.now();
+        Map<Long, Plan> planes = planRepositorio.findAll().stream()
+                .collect(Collectors.toMap(Plan::getId, plan -> plan));
+        return suscripcionRepositorio
+                .findByEstadoIn(List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
+                .stream()
+                .filter(suscripcion -> planes.containsKey(suscripcion.getPlanId()))
+                .collect(Collectors.toMap(
+                        Suscripcion::getOpticaId,
+                        suscripcion -> {
+                            Plan plan = planes.get(suscripcion.getPlanId());
+                            return SuscripcionDto.de(suscripcion, plan.getCodigo(),
+                                    plan.getNombre(), hoy);
+                        },
+                        (vigente, otra) -> vigente));
     }
 
     /** Indica si la optica puede operar segun su suscripcion. */
