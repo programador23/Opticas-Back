@@ -19,27 +19,30 @@ public class UsuarioPrincipal implements UserDetails {
     private final Long opticaId;
     private final String opticaNombre;
     private final String opticaColor;
+    private final String opticaLogoHash;
     private final String nombre;
     private final String email;
     private final String rol;
     private final String passwordHash;
 
     public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
-                            String nombre, String email, String rol, String passwordHash) {
+                            String opticaLogoHash, String nombre, String email, String rol,
+                            String passwordHash) {
         this.id = id;
         this.opticaId = opticaId;
         this.opticaNombre = opticaNombre;
         this.opticaColor = opticaColor;
+        this.opticaLogoHash = opticaLogoHash;
         this.nombre = nombre;
         this.email = email;
         this.rol = rol;
         this.passwordHash = passwordHash;
     }
 
-    /** Compatibilidad con llamadas que aun no indican color de optica. */
+    /** Compatibilidad con llamadas que aun no indican color ni logo. */
     public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String nombre,
                             String email, String rol, String passwordHash) {
-        this(id, opticaId, opticaNombre, null, nombre, email, rol, passwordHash);
+        this(id, opticaId, opticaNombre, null, null, nombre, email, rol, passwordHash);
     }
 
     public static UsuarioPrincipal desde(Usuario usuario) {
@@ -56,6 +59,7 @@ public class UsuarioPrincipal implements UserDetails {
                 optica == null ? null : optica.getId(),
                 optica == null ? null : optica.getNombre(),
                 optica == null ? null : optica.getColorMarca(),
+                optica == null || !optica.tieneLogo() ? null : optica.getLogoHash(),
                 usuario.getNombre(),
                 usuario.getEmail(),
                 usuario.getRol(),
@@ -77,6 +81,10 @@ public class UsuarioPrincipal implements UserDetails {
 
     public String getOpticaColor() {
         return opticaColor;
+    }
+
+    public String getOpticaLogoHash() {
+        return opticaLogoHash;
     }
 
     public String getNombre() {

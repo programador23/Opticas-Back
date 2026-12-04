@@ -14,6 +14,8 @@ public record OpticaDto(
         String telefono,
         boolean activa,
         String colorMarca,
+        boolean tieneLogo,
+        String logoHash,
         LocalDateTime creadoEn
 ) {
     public static OpticaDto de(Optica optica, String rutFormateado) {
@@ -27,6 +29,8 @@ public record OpticaDto(
                 optica.getTelefono(),
                 optica.isActiva(),
                 optica.getColorMarca(),
+                optica.tieneLogo(),
+                optica.getLogoHash(),
                 optica.getCreadoEn()
         );
     }

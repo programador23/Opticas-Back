@@ -42,6 +42,17 @@ public class Optica {
     @Column(name = "color_marca", nullable = false, length = 7)
     private String colorMarca = "#254EEB";
 
+    /** Logo de la optica. Nulo cuando la optica usa el isotipo de Enfoca. */
+    @Column(name = "logo")
+    private byte[] logo;
+
+    @Column(name = "logo_tipo", length = 40)
+    private String logoTipo;
+
+    /** Hash del contenido, usado para cachear la imagen de forma inmutable. */
+    @Column(name = "logo_hash", length = 64)
+    private String logoHash;
+
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn = LocalDateTime.now();
 
@@ -111,6 +122,35 @@ public class Optica {
 
     public void setColorMarca(String colorMarca) {
         this.colorMarca = colorMarca;
+    }
+
+    public byte[] getLogo() {
+        return logo;
+    }
+
+    public void setLogo(byte[] logo) {
+        this.logo = logo;
+    }
+
+    public String getLogoTipo() {
+        return logoTipo;
+    }
+
+    public void setLogoTipo(String logoTipo) {
+        this.logoTipo = logoTipo;
+    }
+
+    public String getLogoHash() {
+        return logoHash;
+    }
+
+    public void setLogoHash(String logoHash) {
+        this.logoHash = logoHash;
+    }
+
+    /** Indica si la optica tiene un logo propio cargado. */
+    public boolean tieneLogo() {
+        return logo != null && logo.length > 0;
     }
 
     public LocalDateTime getCreadoEn() {

@@ -37,6 +37,9 @@ public class ServicioJwt {
             constructor.claim("opticaId", principal.getOpticaId())
                     .claim("opticaNombre", principal.getOpticaNombre())
                     .claim("opticaColor", principal.getOpticaColor());
+            if (principal.getOpticaLogoHash() != null) {
+                constructor.claim("opticaLogoHash", principal.getOpticaLogoHash());
+            }
         }
         return constructor.signWith(clave).compact();
     }
@@ -54,6 +57,7 @@ public class ServicioJwt {
                 opticaId == null ? null : opticaId.longValue(),
                 claims.get("opticaNombre", String.class),
                 claims.get("opticaColor", String.class),
+                claims.get("opticaLogoHash", String.class),
                 claims.get("nombre", String.class),
                 claims.get("email", String.class),
                 claims.get("rol", String.class),

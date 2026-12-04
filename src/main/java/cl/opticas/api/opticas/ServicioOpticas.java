@@ -101,6 +101,12 @@ public class ServicioOpticas {
     }
 
     @Transactional(readOnly = true)
+    public OpticaDto obtener(Long id) {
+        return mapear(opticaRepositorio.findById(id)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada")));
+    }
+
+    @Transactional(readOnly = true)
     public EnlaceAgenda enlace(Long opticaId) {
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
