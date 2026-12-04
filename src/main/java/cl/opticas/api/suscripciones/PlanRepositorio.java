@@ -9,5 +9,9 @@ public interface PlanRepositorio extends JpaRepository<Plan, Long> {
 
     List<Plan> findByActivoTrueOrderByOrdenAsc();
 
+    List<Plan> findAllByOrderByOrdenAsc();
+
     Optional<Plan> findByCodigo(String codigo);
+
+    boolean existsByCodigo(String codigo);
 }

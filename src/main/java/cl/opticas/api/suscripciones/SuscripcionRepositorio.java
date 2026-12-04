@@ -14,4 +14,8 @@ public interface SuscripcionRepositorio extends JpaRepository<Suscripcion, Long>
 
     /** Suscripciones vigentes de todas las opticas, para listar sin N+1. */
     List<Suscripcion> findByEstadoIn(List<EstadoSuscripcion> estados);
+
+    List<Suscripcion> findAllByOrderByCreadaEnDesc();
+
+    List<Suscripcion> findByEstadoOrderByCreadaEnDesc(EstadoSuscripcion estado);
 }

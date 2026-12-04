@@ -47,6 +47,14 @@ public class Suscripcion {
     @Column(name = "monto_clp", nullable = false)
     private long montoClp;
 
+    /** Promocion aplicada al contratar. Nulo si no hubo oferta. */
+    @Column(name = "promocion_id")
+    private Long promocionId;
+
+    /** Descuento aplicado sobre el precio de lista, en pesos. */
+    @Column(name = "descuento_clp", nullable = false)
+    private long descuentoClp;
+
     @Column(name = "creada_en", nullable = false)
     private LocalDateTime creadaEn = LocalDateTime.now();
 
@@ -137,5 +145,21 @@ public class Suscripcion {
 
     public void setActualizadaEn(LocalDateTime actualizadaEn) {
         this.actualizadaEn = actualizadaEn;
+    }
+
+    public Long getPromocionId() {
+        return promocionId;
+    }
+
+    public void setPromocionId(Long promocionId) {
+        this.promocionId = promocionId;
+    }
+
+    public long getDescuentoClp() {
+        return descuentoClp;
+    }
+
+    public void setDescuentoClp(long descuentoClp) {
+        this.descuentoClp = descuentoClp;
     }
 }

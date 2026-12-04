@@ -19,11 +19,14 @@ public class ServicioSuscripciones {
 
     private final PlanRepositorio planRepositorio;
     private final SuscripcionRepositorio suscripcionRepositorio;
+    private final ServicioPromociones servicioPromociones;
 
     public ServicioSuscripciones(PlanRepositorio planRepositorio,
-                                 SuscripcionRepositorio suscripcionRepositorio) {
+                                 SuscripcionRepositorio suscripcionRepositorio,
+                                 ServicioPromociones servicioPromociones) {
         this.planRepositorio = planRepositorio;
         this.suscripcionRepositorio = suscripcionRepositorio;
+        this.servicioPromociones = servicioPromociones;
     }
 
     @Transactional(readOnly = true)
@@ -76,7 +79,10 @@ public class ServicioSuscripciones {
                     suscripcionRepositorio.saveAndFlush(anterior);
                 });
 
-        long monto = ciclo == Ciclo.ANUAL ? plan.getPrecioAnualClp() : plan.getPrecioMensualClp();
+        long montoLista = ciclo == Ciclo.ANUAL ? plan.getPrecioAnualClp() : plan.getPrecioMensualClp();
+        Promocion promocion = servicioPromociones.mejorPara(plan.getId(), montoLista, hoy);
+        long descuento = promocion == null ? 0 : promocion.descuento(montoLista);
+
         Suscripcion nueva = new Suscripcion();
         nueva.setOpticaId(opticaId);
         nueva.setPlanId(plan.getId());
@@ -84,7 +90,9 @@ public class ServicioSuscripciones {
         nueva.setEstado(EstadoSuscripcion.ACTIVA);
         nueva.setInicio(hoy);
         nueva.setFin(ciclo == Ciclo.ANUAL ? hoy.plusYears(1) : hoy.plusMonths(1));
-        nueva.setMontoClp(monto);
+        nueva.setMontoClp(montoLista - descuento);
+        nueva.setDescuentoClp(descuento);
+        nueva.setPromocionId(promocion == null ? null : promocion.getId());
         Suscripcion guardada = suscripcionRepositorio.save(nueva);
         return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
     }
@@ -133,5 +141,75 @@ public class ServicioSuscripciones {
                         List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
                 .map(suscripcion -> suscripcion.vigente(LocalDate.now()))
                 .orElse(false);
+    }
+
+    /** Todas las suscripciones, con filtros opcionales por estado y optica. */
+    @Transactional(readOnly = true)
+    public List<SuscripcionDto> listarTodas(String estado, Long opticaId) {
+        LocalDate hoy = LocalDate.now();
+        Map<Long, Plan> planes = planRepositorio.findAll().stream()
+                .collect(Collectors.toMap(Plan::getId, plan -> plan));
+
+        List<Suscripcion> suscripciones = estado == null || estado.isBlank()
+                ? suscripcionRepositorio.findAllByOrderByCreadaEnDesc()
+                : suscripcionRepositorio.findByEstadoOrderByCreadaEnDesc(
+                        EstadoSuscripcion.valueOf(estado.trim().toUpperCase()));
+
+        return suscripciones.stream()
+                .filter(suscripcion -> opticaId == null || opticaId.equals(suscripcion.getOpticaId()))
+                .filter(suscripcion -> planes.containsKey(suscripcion.getPlanId()))
+                .map(suscripcion -> {
+                    Plan plan = planes.get(suscripcion.getPlanId());
+                    return SuscripcionDto.de(suscripcion, plan.getCodigo(), plan.getNombre(), hoy);
+                })
+                .toList();
+    }
+
+    /** Cancela la suscripcion vigente de una optica. Solo lo usa el master. */
+    @Transactional
+    public SuscripcionDto cancelar(Long opticaId) {
+        LocalDate hoy = LocalDate.now();
+        Suscripcion suscripcion = suscripcionRepositorio
+                .findByOpticaIdAndEstadoIn(opticaId,
+                        List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
+                .orElseThrow(() -> ApiException.noEncontrado(
+                        "La optica no tiene una suscripcion vigente que cancelar"));
+
+        suscripcion.setEstado(suscripcion.getFin().isBefore(hoy)
+                ? EstadoSuscripcion.VENCIDA
+                : EstadoSuscripcion.CANCELADA);
+        suscripcion.setActualizadaEn(java.time.LocalDateTime.now());
+        Suscripcion guardada = suscripcionRepositorio.saveAndFlush(suscripcion);
+
+        Plan plan = planRepositorio.findById(guardada.getPlanId())
+                .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
+        return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
+    }
+
+    /**
+     * Extiende la suscripcion vigente de una optica en la cantidad de dias
+     * indicada. Se usa para cortesias o compensaciones. Solo lo usa el master.
+     */
+    @Transactional
+    public SuscripcionDto extender(Long opticaId, int dias) {
+        if (dias <= 0) {
+            throw ApiException.solicitudInvalida("Los dias a extender deben ser mayores a cero");
+        }
+        LocalDate hoy = LocalDate.now();
+        Suscripcion suscripcion = suscripcionRepositorio
+                .findByOpticaIdAndEstadoIn(opticaId,
+                        List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
+                .orElseThrow(() -> ApiException.noEncontrado(
+                        "La optica no tiene una suscripcion vigente que extender"));
+
+        // Si ya expiro, se extiende desde hoy para no regalar dias pasados.
+        LocalDate base = suscripcion.getFin().isBefore(hoy) ? hoy : suscripcion.getFin();
+        suscripcion.setFin(base.plusDays(dias));
+        suscripcion.setActualizadaEn(java.time.LocalDateTime.now());
+        Suscripcion guardada = suscripcionRepositorio.saveAndFlush(suscripcion);
+
+        Plan plan = planRepositorio.findById(guardada.getPlanId())
+                .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
+        return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
     }
 }

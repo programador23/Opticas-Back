@@ -7,6 +7,9 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
 /** Plan comercial de la plataforma. */
 @Entity
 @Table(name = "planes")
@@ -43,6 +46,21 @@ public class Plan {
 
     @Column(nullable = false)
     private boolean activo = true;
+
+    @Column(name = "actualizada_en", nullable = false)
+    private LocalDateTime actualizadaEn = LocalDateTime.now();
+
+    /** Precio de oferta mensual. Nulo significa que no hay oferta. */
+    @Column(name = "oferta_mensual_clp")
+    private Long ofertaMensualClp;
+
+    /** Precio de oferta anual. Nulo significa que no hay oferta. */
+    @Column(name = "oferta_anual_clp")
+    private Long ofertaAnualClp;
+
+    /** Fin de la oferta. Nulo con oferta cargada significa oferta permanente. */
+    @Column(name = "oferta_hasta")
+    private LocalDate ofertaHasta;
 
     public Long getId() {
         return id;
@@ -114,6 +132,38 @@ public class Plan {
 
     public void setOrden(int orden) {
         this.orden = orden;
+    }
+
+    public Long getOfertaMensualClp() {
+        return ofertaMensualClp;
+    }
+
+    public void setOfertaMensualClp(Long ofertaMensualClp) {
+        this.ofertaMensualClp = ofertaMensualClp;
+    }
+
+    public Long getOfertaAnualClp() {
+        return ofertaAnualClp;
+    }
+
+    public void setOfertaAnualClp(Long ofertaAnualClp) {
+        this.ofertaAnualClp = ofertaAnualClp;
+    }
+
+    public LocalDate getOfertaHasta() {
+        return ofertaHasta;
+    }
+
+    public void setOfertaHasta(LocalDate ofertaHasta) {
+        this.ofertaHasta = ofertaHasta;
+    }
+
+    public LocalDateTime getActualizadaEn() {
+        return actualizadaEn;
+    }
+
+    public void setActualizadaEn(LocalDateTime actualizadaEn) {
+        this.actualizadaEn = actualizadaEn;
     }
 
     public boolean isActivo() {

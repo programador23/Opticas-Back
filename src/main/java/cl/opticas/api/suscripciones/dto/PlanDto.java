@@ -2,6 +2,8 @@ package cl.opticas.api.suscripciones.dto;
 
 import cl.opticas.api.suscripciones.Plan;
 
+import java.time.LocalDate;
+
 /** Plan comercial expuesto al publico. */
 public record PlanDto(
         Long id,
@@ -11,9 +13,22 @@ public record PlanDto(
         long precioMensualClp,
         long precioAnualClp,
         Integer maxUsuarios,
-        boolean destacado
+        boolean destacado,
+        int orden,
+        boolean activo,
+        Long ofertaMensualClp,
+        Long ofertaAnualClp,
+        LocalDate ofertaHasta,
+        boolean ofertaVigente
 ) {
     public static PlanDto de(Plan plan) {
+        return de(plan, LocalDate.now());
+    }
+
+    public static PlanDto de(Plan plan, LocalDate hoy) {
+        boolean ofertaVigente = (plan.getOfertaMensualClp() != null
+                || plan.getOfertaAnualClp() != null)
+                && (plan.getOfertaHasta() == null || !hoy.isAfter(plan.getOfertaHasta()));
         return new PlanDto(
                 plan.getId(),
                 plan.getCodigo(),
@@ -22,7 +37,13 @@ public record PlanDto(
                 plan.getPrecioMensualClp(),
                 plan.getPrecioAnualClp(),
                 plan.getMaxUsuarios(),
-                plan.isDestacado()
+                plan.isDestacado(),
+                plan.getOrden(),
+                plan.isActivo(),
+                plan.getOfertaMensualClp(),
+                plan.getOfertaAnualClp(),
+                plan.getOfertaHasta(),
+                ofertaVigente
         );
     }
 }
