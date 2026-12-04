@@ -20,7 +20,7 @@ class ValidacionRecetaTest {
                                           BigDecimal odAdicion, BigDecimal odDp, BigDecimal odAltura,
                                           BigDecimal oiEsfera, BigDecimal oiCilindro, Integer oiEje,
                                           BigDecimal oiAdicion, BigDecimal oiDp, BigDecimal oiAltura) {
-        return new SolicitudReceta(1L, HOY, null, "Dr. Prueba", null, TipoUso.LEJOS,
+        return new SolicitudReceta(1L, HOY, null, "Dr. Prueba", null, null, TipoUso.LEJOS,
                 odEsfera, odCilindro, odEje, odAdicion, odDp, odAltura,
                 oiEsfera, oiCilindro, oiEje, oiAdicion, oiDp, oiAltura);
     }

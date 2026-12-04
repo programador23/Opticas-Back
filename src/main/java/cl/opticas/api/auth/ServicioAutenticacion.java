@@ -91,7 +91,8 @@ public class ServicioAutenticacion {
                         principal.getOpticaId(),
                         principal.getOpticaNombre(),
                         principal.getOpticaColor(),
-                        principal.getOpticaLogoHash()
+                        principal.getOpticaLogoHash(),
+                        principal.getProfesionalId()
                 )
         );
     }
@@ -101,7 +102,7 @@ public class ServicioAutenticacion {
 
     public record DatosSesion(Long usuarioId, String nombre, String email, String rol,
                               Long opticaId, String opticaNombre, String opticaColor,
-                              String opticaLogoHash) {
+                              String opticaLogoHash, Long profesionalId) {
     }
 
     public record RespuestaLogin(String token, String tipo, long expiraEnSegundos, DatosSesion sesion) {

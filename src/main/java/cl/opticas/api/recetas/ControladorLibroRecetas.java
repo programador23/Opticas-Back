@@ -1,11 +1,14 @@
 package cl.opticas.api.recetas;
 
 import cl.opticas.api.auth.ContextoOptica;
+import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.Pagina;
 import cl.opticas.api.recetas.dto.FiltroLibroRecetas;
 import cl.opticas.api.recetas.dto.RecetaDto;
+import cl.opticas.api.recetas.dto.SolicitudReceta;
 import cl.opticas.api.recetas.exportacion.ExportadorLibroRecetas;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -16,6 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -68,6 +72,25 @@ public class ControladorLibroRecetas {
         contextoOptica.exigirOperador();
         return servicioRecetas.anular(id, contextoOptica.opticaId(),
                 contextoOptica.usuarioId(), solicitud.motivo());
+    }
+
+    /**
+     * Emite una receta con folio. El tecnologo solo puede emitir a su propio
+     * nombre; el admin y el master indican el profesional en el cuerpo.
+     */
+    @PostMapping
+    public RecetaDto emitir(@Valid @RequestBody SolicitudReceta solicitud) {
+        contextoOptica.exigirOperador();
+        Long opticaId = contextoOptica.opticaId();
+        if (contextoOptica.actual().esTecnologo()) {
+            return servicioRecetas.emitir(opticaId, contextoOptica.profesionalId(), solicitud);
+        }
+        Long profesionalId = solicitud.profesionalId();
+        if (profesionalId == null) {
+            throw ApiException.solicitudInvalida(
+                    "Debe indicar el profesional que emite la receta");
+        }
+        return servicioRecetas.emitir(opticaId, profesionalId, solicitud);
     }
 
     /**

@@ -40,6 +40,14 @@ public class ControladorProfesionales {
     }
     @PutMapping("/profesionales/{id}")
     public ProfesionalDto actualizar(@PathVariable Long id, @Valid @RequestBody SolicitudProfesional solicitud) {
+        // El tecnologo solo puede editar su propio profesional; el admin, cualquiera.
+        if (contexto.actual().esTecnologo()) {
+            if (!id.equals(contexto.profesionalId())) {
+                throw cl.opticas.api.comun.ApiException.prohibido(
+                        "Solo puede modificar su propio horario");
+            }
+            return servicio.guardar(contexto.opticaId(), id, solicitud);
+        }
         contexto.exigirAdmin();
         return servicio.guardar(contexto.opticaId(), id, solicitud);
     }

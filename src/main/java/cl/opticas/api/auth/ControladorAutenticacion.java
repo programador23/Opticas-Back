@@ -40,7 +40,8 @@ public class ControladorAutenticacion {
                 principal.getOpticaId(),
                 principal.getOpticaNombre(),
                 principal.getOpticaColor(),
-                principal.getOpticaLogoHash()
+                principal.getOpticaLogoHash(),
+                principal.getProfesionalId()
         );
     }
 
