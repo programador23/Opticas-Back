@@ -1,4 +1,4 @@
-﻿package cl.opticas.api.auth;
+package cl.opticas.api.auth;
 
 import cl.opticas.api.comun.ApiException;
 import org.junit.jupiter.api.Test;

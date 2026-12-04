@@ -30,7 +30,13 @@ if [[ -z "${DB_PASSWORD:-}" ]]; then
 fi
 
 if [[ -z "${JWT_SECRET:-}" ]]; then
-  echo "ERROR: falta definir JWT_SECRET (minimo 32 bytes)."
+  echo "ERROR: falta definir JWT_SECRET."
+  echo "  export JWT_SECRET=\"\$(openssl rand -base64 48)\""
+  exit 1
+fi
+
+if [[ "${#JWT_SECRET}" -lt 64 ]]; then
+  echo "ERROR: JWT_SECRET debe tener al menos 64 caracteres (HS512)."
   echo "  export JWT_SECRET=\"\$(openssl rand -base64 48)\""
   exit 1
 fi

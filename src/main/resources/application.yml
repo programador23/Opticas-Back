@@ -40,7 +40,9 @@ server:
 
 app:
   jwt:
-    secret: ${JWT_SECRET:cambiar-esta-clave-en-produccion-opticas-saas-chile-2026-minimo-32-bytes}
+    # Sin valor por defecto a proposito: si falta, la aplicacion no arranca.
+    # Un secreto conocido permitiria forjar tokens de cualquier usuario.
+    secret: ${JWT_SECRET:}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
