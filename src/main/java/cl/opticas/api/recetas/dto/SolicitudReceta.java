@@ -13,6 +13,9 @@ public record SolicitudReceta(
         @NotNull(message = "El cliente es obligatorio")
         Long clienteId,
 
+        /** Atencion clinica que respalda la receta. Opcional. */
+        Long atencionId,
+
         @NotNull(message = "La fecha de emision es obligatoria")
         LocalDate fechaEmision,
 

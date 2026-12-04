@@ -1,0 +1,135 @@
+package cl.opticas.api.clinica;
+
+import cl.opticas.api.agenda.Profesional;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
+import cl.opticas.api.clientes.Cliente;
+import cl.opticas.api.clientes.ClienteRepositorio;
+import cl.opticas.api.clinica.dto.AtencionDto;
+import cl.opticas.api.clinica.dto.SolicitudAtencion;
+import cl.opticas.api.comun.ApiException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@Service
+public class ServicioAtenciones {
+
+    private final AtencionClinicaRepositorio atencionRepositorio;
+    private final ClienteRepositorio clienteRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
+
+    public ServicioAtenciones(AtencionClinicaRepositorio atencionRepositorio,
+                              ClienteRepositorio clienteRepositorio,
+                              ProfesionalRepositorio profesionalRepositorio) {
+        this.atencionRepositorio = atencionRepositorio;
+        this.clienteRepositorio = clienteRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
+    }
+
+    @Transactional
+    public AtencionDto registrar(Long opticaId, Long profesionalId, Long usuarioId,
+                                 SolicitudAtencion solicitud) {
+        Cliente cliente = clienteRepositorio
+                .findByIdAndOpticaId(solicitud.clienteId(), opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
+
+        Profesional profesional = profesionalRepositorio
+                .findByIdAndOpticaId(profesionalId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+
+        if (solicitud.derivado()
+                && (solicitud.motivoDerivacion() == null || solicitud.motivoDerivacion().isBlank())) {
+            throw ApiException.solicitudInvalida(
+                    "Debe indicar el motivo de la derivacion al oftalmologo");
+        }
+        if (solicitud.citaId() != null && atencionRepositorio.existsByCitaId(solicitud.citaId())) {
+            throw ApiException.conflicto("Esta cita ya tiene una atencion registrada");
+        }
+
+        AtencionClinica atencion = new AtencionClinica();
+        atencion.setOpticaId(opticaId);
+        atencion.setClienteId(cliente.getId());
+        atencion.setProfesionalId(profesional.getId());
+        atencion.setCitaId(solicitud.citaId());
+        atencion.setFechaHora(solicitud.fechaHora() == null
+                ? LocalDateTime.now() : solicitud.fechaHora());
+        atencion.setMotivoConsulta(solicitud.motivoConsulta());
+        atencion.setAntecedentes(solicitud.antecedentes());
+        atencion.setUsaLentes(solicitud.usaLentes());
+        atencion.setCirugiaRefractiva(solicitud.cirugiaRefractiva());
+        atencion.setDiabetes(solicitud.diabetes());
+        atencion.setAvLejosOdSc(solicitud.avLejosOdSc());
+        atencion.setAvLejosOiSc(solicitud.avLejosOiSc());
+        atencion.setAvLejosOdCc(solicitud.avLejosOdCc());
+        atencion.setAvLejosOiCc(solicitud.avLejosOiCc());
+        atencion.setAvCercaOdSc(solicitud.avCercaOdSc());
+        atencion.setAvCercaOiSc(solicitud.avCercaOiSc());
+        atencion.setAvCercaOdCc(solicitud.avCercaOdCc());
+        atencion.setAvCercaOiCc(solicitud.avCercaOiCc());
+        atencion.setObjOdEsfera(solicitud.objOdEsfera());
+        atencion.setObjOdCilindro(solicitud.objOdCilindro());
+        atencion.setObjOdEje(solicitud.objOdEje());
+        atencion.setObjOiEsfera(solicitud.objOiEsfera());
+        atencion.setObjOiCilindro(solicitud.objOiCilindro());
+        atencion.setObjOiEje(solicitud.objOiEje());
+        atencion.setPioOd(solicitud.pioOd());
+        atencion.setPioOi(solicitud.pioOi());
+        atencion.setDiagnosticoCie10(solicitud.diagnosticoCie10());
+        atencion.setDiagnosticoTexto(solicitud.diagnosticoTexto());
+        atencion.setPlan(solicitud.plan());
+        atencion.setDerivado(solicitud.derivado());
+        atencion.setMotivoDerivacion(solicitud.motivoDerivacion());
+        atencion.setCreadoPor(usuarioId);
+
+        return mapear(atencionRepositorio.save(atencion), cliente, profesional);
+    }
+
+    @Transactional(readOnly = true)
+    public AtencionDto obtener(Long id, Long opticaId) {
+        AtencionClinica atencion = atencionRepositorio.findByIdAndOpticaId(id, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Atencion no encontrada"));
+        return mapear(atencion, clienteDe(atencion, opticaId), profesionalDe(atencion, opticaId));
+    }
+
+    /** Historial clinico del paciente, mas reciente primero. */
+    @Transactional(readOnly = true)
+    public List<AtencionDto> historialCliente(Long clienteId, Long opticaId) {
+        Cliente cliente = clienteRepositorio.findByIdAndOpticaId(clienteId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
+        return atencionRepositorio
+                .findByClienteIdAndOpticaIdOrderByFechaHoraDesc(clienteId, opticaId)
+                .stream()
+                .map(atencion -> mapear(atencion, cliente, profesionalDe(atencion, opticaId)))
+                .toList();
+    }
+
+    /** Atenciones del profesional, para su propia agenda. */
+    @Transactional(readOnly = true)
+    public List<AtencionDto> historialProfesional(Long profesionalId, Long opticaId) {
+        Profesional profesional = profesionalRepositorio
+                .findByIdAndOpticaId(profesionalId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+        return atencionRepositorio
+                .findByProfesionalIdAndOpticaIdOrderByFechaHoraDesc(profesionalId, opticaId)
+                .stream()
+                .map(atencion -> mapear(atencion, clienteDe(atencion, opticaId), profesional))
+                .toList();
+    }
+
+    private Cliente clienteDe(AtencionClinica atencion, Long opticaId) {
+        return clienteRepositorio.findByIdAndOpticaId(atencion.getClienteId(), opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado"));
+    }
+
+    private Profesional profesionalDe(AtencionClinica atencion, Long opticaId) {
+        return profesionalRepositorio.findByIdAndOpticaId(atencion.getProfesionalId(), opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+    }
+
+    private AtencionDto mapear(AtencionClinica atencion, Cliente cliente, Profesional profesional) {
+        return AtencionDto.de(atencion, cliente.getNombreCompleto(), cliente.getRut(),
+                profesional.getNombre());
+    }
+}

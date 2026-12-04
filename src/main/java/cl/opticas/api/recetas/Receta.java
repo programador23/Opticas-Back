@@ -28,6 +28,10 @@ public class Receta {
     @Column(name = "cliente_id", nullable = false)
     private Long clienteId;
 
+    /** Atencion clinica que respalda esta receta. Nula en las recetas antiguas. */
+    @Column(name = "atencion_id")
+    private Long atencionId;
+
     @Column(name = "fecha_emision", nullable = false)
     private LocalDate fechaEmision;
 
@@ -124,6 +128,14 @@ public class Receta {
 
     public void setClienteId(Long clienteId) {
         this.clienteId = clienteId;
+    }
+
+    public Long getAtencionId() {
+        return atencionId;
+    }
+
+    public void setAtencionId(Long atencionId) {
+        this.atencionId = atencionId;
     }
 
     public LocalDate getFechaEmision() {

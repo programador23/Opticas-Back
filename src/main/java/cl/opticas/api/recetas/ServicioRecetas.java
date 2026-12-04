@@ -87,6 +87,7 @@ public class ServicioRecetas {
         Receta receta = new Receta();
         receta.setOpticaId(opticaId);
         receta.setClienteId(cliente.getId());
+        receta.setAtencionId(solicitud.atencionId());
         receta.setFechaEmision(solicitud.fechaEmision());
         receta.setFechaDespacho(solicitud.fechaDespacho() == null
                 ? LocalDate.now() : solicitud.fechaDespacho());
@@ -130,6 +131,7 @@ public class ServicioRecetas {
         Receta receta = new Receta();
         receta.setOpticaId(opticaId);
         receta.setClienteId(cliente.getId());
+        receta.setAtencionId(solicitud.atencionId());
         receta.setFechaEmision(solicitud.fechaEmision());
         receta.setFechaDespacho(solicitud.fechaDespacho() == null ? LocalDate.now() : solicitud.fechaDespacho());
         receta.setProfesionalNombre(solicitud.profesionalNombre().trim());
