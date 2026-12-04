@@ -44,6 +44,13 @@ app:
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:480}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
+  login:
+    # Intentos fallidos por correo antes de bloquear temporalmente.
+    max-intentos: ${LOGIN_MAX_INTENTOS:5}
+    # Limite por IP, mas alto porque varias opticas pueden compartir una IP
+    # publica (NAT de oficina).
+    max-intentos-ip: ${LOGIN_MAX_INTENTOS_IP:30}
+    ventana-minutos: ${LOGIN_VENTANA_MINUTOS:15}
   mercadopago:
     # Sin access token la plataforma opera en modo simulado: el checkout se
     # resuelve localmente para poder probar el flujo sin credenciales.

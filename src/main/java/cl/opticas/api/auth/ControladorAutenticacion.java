@@ -1,5 +1,7 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.comun.ApiException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -16,17 +18,46 @@ public class ControladorAutenticacion {
 
     private final ServicioAutenticacion servicioAutenticacion;
     private final ContextoOptica contextoOptica;
+    private final LimitadorIntentosLogin limitador;
 
     public ControladorAutenticacion(ServicioAutenticacion servicioAutenticacion,
-                                    ContextoOptica contextoOptica) {
+                                    ContextoOptica contextoOptica,
+                                    LimitadorIntentosLogin limitador) {
         this.servicioAutenticacion = servicioAutenticacion;
         this.contextoOptica = contextoOptica;
+        this.limitador = limitador;
     }
 
     @PostMapping("/login")
-    public ServicioAutenticacion.RespuestaLogin login(@Valid @RequestBody SolicitudLogin solicitud) {
-        return servicioAutenticacion.login(
-                new ServicioAutenticacion.SolicitudLogin(solicitud.email(), solicitud.password()));
+    public ServicioAutenticacion.RespuestaLogin login(@Valid @RequestBody SolicitudLogin solicitud,
+                                                      HttpServletRequest peticion) {
+        String ip = ipCliente(peticion);
+        limitador.exigirNoBloqueado(solicitud.email(), ip);
+        try {
+            ServicioAutenticacion.RespuestaLogin respuesta = servicioAutenticacion.login(
+                    new ServicioAutenticacion.SolicitudLogin(solicitud.email(), solicitud.password()));
+            limitador.registrarExito(solicitud.email());
+            return respuesta;
+        } catch (ApiException ex) {
+            // Solo los fallos de credenciales cuentan: una optica deshabilitada
+            // o una suscripcion vencida no deben bloquear la cuenta.
+            if (ex.getEstado().value() == 400) {
+                limitador.registrarFallo(solicitud.email(), ip);
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * IP del cliente. Detras de un proxy (Cloud Run, Firebase Hosting) la IP
+     * real viene en X-Forwarded-For; se toma la primera de la lista.
+     */
+    private static String ipCliente(HttpServletRequest peticion) {
+        String reenviada = peticion.getHeader("X-Forwarded-For");
+        if (reenviada != null && !reenviada.isBlank()) {
+            return reenviada.split(",")[0].trim();
+        }
+        return peticion.getRemoteAddr();
     }
 
     @GetMapping("/sesion")

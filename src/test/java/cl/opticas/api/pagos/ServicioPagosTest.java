@@ -191,4 +191,54 @@ class ServicioPagosTest {
 
         assertEquals(403, ex.getEstado().value());
     }
+
+    @Test
+    void noActivaSiElMontoAprobadoNoCoincide() {
+        when(configuracion.configurado()).thenReturn(true);
+        when(cliente.firmaValida("firma", "req", "ext-1")).thenReturn(true);
+        PagoSuscripcion pago = new PagoSuscripcion();
+        pago.setId(5L);
+        pago.setOpticaId(10L);
+        pago.setPlanId(2L);
+        pago.setCiclo(Ciclo.MENSUAL);
+        pago.setMontoClp(79900);
+        pago.setEstado(EstadoPago.PENDIENTE);
+        when(pagoRepositorio.findById(5L)).thenReturn(Optional.of(pago));
+        when(pagoRepositorio.findByPagoExternoId("ext-1")).thenReturn(Optional.empty());
+        // Mercado Pago aprobo solo 1.000 CLP en vez de 79.900.
+        when(cliente.consultarPago("ext-1"))
+                .thenReturn(new ClienteMercadoPago.PagoExterno("ext-1", "approved", "5", 1000));
+
+        servicio.procesarWebhook("firma", "req", "payment", "ext-1", "ext-1");
+
+        assertEquals(EstadoPago.PENDIENTE, pago.getEstado());
+        verify(servicioSuscripciones, never())
+                .activarPagada(anyLong(), anyLong(), any(), anyLong(), anyLong(), any());
+    }
+
+    @Test
+    void activaCuandoElMontoAprobadoCoincide() {
+        when(configuracion.configurado()).thenReturn(true);
+        when(cliente.firmaValida("firma", "req", "ext-1")).thenReturn(true);
+        PagoSuscripcion pago = new PagoSuscripcion();
+        pago.setId(5L);
+        pago.setOpticaId(10L);
+        pago.setPlanId(2L);
+        pago.setCiclo(Ciclo.MENSUAL);
+        pago.setMontoClp(79900);
+        pago.setEstado(EstadoPago.PENDIENTE);
+        when(pagoRepositorio.findById(5L)).thenReturn(Optional.of(pago));
+        when(pagoRepositorio.findByPagoExternoId("ext-1")).thenReturn(Optional.empty());
+        when(cliente.consultarPago("ext-1"))
+                .thenReturn(new ClienteMercadoPago.PagoExterno("ext-1", "approved", "5", 79900));
+        Suscripcion suscripcion = new Suscripcion();
+        suscripcion.setId(88L);
+        when(servicioSuscripciones.activarPagada(10L, 2L, Ciclo.MENSUAL, 79900, 0, null))
+                .thenReturn(suscripcion);
+
+        servicio.procesarWebhook("firma", "req", "payment", "ext-1", "ext-1");
+
+        assertEquals(EstadoPago.APROBADO, pago.getEstado());
+        assertEquals(88L, pago.getSuscripcionId());
+    }
 }

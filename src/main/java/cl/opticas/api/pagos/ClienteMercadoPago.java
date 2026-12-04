@@ -14,6 +14,7 @@ import org.springframework.web.client.RestClientException;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -28,6 +29,16 @@ import java.util.Map;
 public class ClienteMercadoPago {
 
     private static final Logger registro = LoggerFactory.getLogger(ClienteMercadoPago.class);
+
+    /**
+     * Ventana de aceptacion del timestamp del webhook. Mercado Pago reintenta
+     * con backoff durante horas, asi que la ventana es amplia: solo descarta
+     * notificaciones muy viejas reenviadas a proposito.
+     */
+    private static final long VENTANA_REPLAY_MS = 24L * 60 * 60 * 1000;
+
+    /** Tolerancia de desfase de reloj hacia el futuro. */
+    private static final long DESFASE_RELOJ_MS = 5L * 60 * 1000;
 
     private final ConfiguracionMercadoPago configuracion;
     private final ObjectMapper objectMapper;
@@ -46,7 +57,8 @@ public class ClienteMercadoPago {
     }
 
     /** Pago consultado en Mercado Pago. */
-    public record PagoExterno(String id, String estado, String referenciaExterna) {
+    public record PagoExterno(String id, String estado, String referenciaExterna,
+                              long montoClp) {
     }
 
     /**
@@ -131,7 +143,8 @@ public class ClienteMercadoPago {
             return new PagoExterno(
                     nodo.path("id").asText(pagoId),
                     nodo.path("status").asText(""),
-                    nodo.path("external_reference").asText(null));
+                    nodo.path("external_reference").asText(null),
+                    nodo.path("transaction_amount").asLong(0));
         } catch (RestClientException ex) {
             registro.error("No fue posible consultar el pago {} en Mercado Pago", pagoId, ex);
             throw ApiException.solicitudInvalida(
@@ -169,7 +182,8 @@ public class ClienteMercadoPago {
             return new PagoExterno(
                     primero.path("id").asText(null),
                     primero.path("status").asText(""),
-                    primero.path("external_reference").asText(null));
+                    primero.path("external_reference").asText(null),
+                    primero.path("transaction_amount").asLong(0));
         } catch (RestClientException ex) {
             registro.error("No fue posible buscar el pago por referencia {}", referenciaExterna, ex);
             throw ApiException.solicitudInvalida(
@@ -187,6 +201,10 @@ public class ClienteMercadoPago {
      * `x-signature: ts=<epoch>,v1=<hmac>` y `x-request-id`. El manifiesto es
      * `id:<dataId>;request-id:<requestId>;ts:<ts>;` firmado con HMAC-SHA256.
      * Sin secreto configurado no se puede validar y se rechaza.
+     *
+     * <p>El timestamp se compara contra la hora actual para descartar
+     * notificaciones viejas reenviadas (replay). La ventana es amplia porque
+     * Mercado Pago reintenta con backoff durante horas.
      */
     public boolean firmaValida(String firma, String requestId, String dataId) {
         String secreto = configuracion.webhookSecret();
@@ -204,6 +222,10 @@ public class ClienteMercadoPago {
         if (ts == null || v1 == null) {
             return false;
         }
+        if (!timestampVigente(ts)) {
+            registro.warn("Webhook de Mercado Pago con timestamp fuera de ventana: {}", ts);
+            return false;
+        }
 
         List<String> partes = new ArrayList<>();
         if (dataId != null && !dataId.isBlank()) {
@@ -218,11 +240,31 @@ public class ClienteMercadoPago {
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(new SecretKeySpec(secreto.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            String calculado = HexFormat.of().formatHex(
-                    mac.doFinal(manifiesto.getBytes(StandardCharsets.UTF_8)));
-            return calculado.equalsIgnoreCase(v1);
+            byte[] calculado = mac.doFinal(manifiesto.getBytes(StandardCharsets.UTF_8));
+            byte[] recibido = HexFormat.of().parseHex(v1);
+            // Comparacion en tiempo constante: evita filtrar la firma por
+            // diferencias de tiempo entre el primer byte distinto y el resto.
+            return MessageDigest.isEqual(calculado, recibido);
         } catch (Exception ex) {
             registro.error("No fue posible validar la firma del webhook", ex);
+            return false;
+        }
+    }
+
+    /**
+     * Acepta timestamps dentro de la ventana de reintentos de Mercado Pago.
+     * Se tolera algo de desfase de reloj hacia el futuro.
+     */
+    private static boolean timestampVigente(String ts) {
+        try {
+            long marca = Long.parseLong(ts.trim());
+            // Mercado Pago envia el ts en milisegundos; se aceptan ambos
+            // formatos por si cambia a segundos.
+            long marcaMs = marca < 1_000_000_000_000L ? marca * 1000 : marca;
+            long ahora = System.currentTimeMillis();
+            long diferencia = ahora - marcaMs;
+            return diferencia <= VENTANA_REPLAY_MS && diferencia >= -DESFASE_RELOJ_MS;
+        } catch (NumberFormatException ex) {
             return false;
         }
     }

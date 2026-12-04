@@ -197,12 +197,30 @@ public class ServicioPagos {
         }
 
         switch (externo.estado()) {
-            case "approved" -> aprobar(pago, externo.id());
+            case "approved" -> {
+                if (!montoCoincide(pago, externo)) {
+                    registro.error("Pago {} aprobado por {} CLP pero se esperaban {} CLP. "
+                                    + "No se activa la suscripcion.",
+                            externo.id(), externo.montoClp(), pago.getMontoClp());
+                    return;
+                }
+                aprobar(pago, externo.id());
+            }
             case "rejected" -> resolver(pago, EstadoPago.RECHAZADO, externo.id());
             case "cancelled" -> resolver(pago, EstadoPago.CANCELADO, externo.id());
             case "refunded", "charged_back" -> resolver(pago, EstadoPago.CANCELADO, externo.id());
             default -> registro.info("Pago {} en estado {} sin accion", externo.id(), externo.estado());
         }
+    }
+
+    /**
+     * El monto aprobado por Mercado Pago debe coincidir con el que se cobro al
+     * crear el checkout. Si no coincide, no se activa nada: evita que una
+     * preferencia manipulada active un plan superior por menos dinero.
+     */
+    private static boolean montoCoincide(PagoSuscripcion pago,
+                                         ClienteMercadoPago.PagoExterno externo) {
+        return externo.montoClp() == pago.getMontoClp();
     }
 
     /**
@@ -237,7 +255,15 @@ public class ServicioPagos {
                 return;
             }
             switch (externo.estado()) {
-                case "approved" -> aprobar(pago, externo.id());
+                case "approved" -> {
+                    if (!montoCoincide(pago, externo)) {
+                        registro.error("Pago {} aprobado por {} CLP pero se esperaban {} CLP. "
+                                        + "No se activa la suscripcion.",
+                                externo.id(), externo.montoClp(), pago.getMontoClp());
+                        return;
+                    }
+                    aprobar(pago, externo.id());
+                }
                 case "rejected" -> resolver(pago, EstadoPago.RECHAZADO, externo.id());
                 case "cancelled" -> resolver(pago, EstadoPago.CANCELADO, externo.id());
                 case "refunded", "charged_back" ->
