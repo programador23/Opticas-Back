@@ -1,0 +1,61 @@
+package cl.opticas.api.suscripciones;
+
+import cl.opticas.api.auth.ContextoOptica;
+import cl.opticas.api.suscripciones.dto.PlanDto;
+import cl.opticas.api.suscripciones.dto.SuscripcionDto;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api")
+public class ControladorSuscripciones {
+
+    private final ServicioSuscripciones servicioSuscripciones;
+    private final ContextoOptica contextoOptica;
+
+    public ControladorSuscripciones(ServicioSuscripciones servicioSuscripciones,
+                                    ContextoOptica contextoOptica) {
+        this.servicioSuscripciones = servicioSuscripciones;
+        this.contextoOptica = contextoOptica;
+    }
+
+    /** Catalogo publico de planes, usado por la pagina de registro. */
+    @GetMapping("/publico/planes")
+    public List<PlanDto> planes() {
+        return servicioSuscripciones.planes();
+    }
+
+    /** Estado de la suscripcion de la optica activa. */
+    @GetMapping("/suscripcion")
+    public SuscripcionDto estado() {
+        return servicioSuscripciones.estado(contextoOptica.opticaId());
+    }
+
+    /** El master activa o renueva el cobro de una optica. */
+    @PostMapping("/opticas/{opticaId}/suscripcion")
+    public SuscripcionDto activar(@PathVariable Long opticaId,
+                                  @Valid @RequestBody SolicitudActivacion solicitud) {
+        contextoOptica.exigirMaster();
+        return servicioSuscripciones.activar(opticaId, solicitud.planCodigo(),
+                Ciclo.valueOf(solicitud.ciclo()));
+    }
+
+    public record SolicitudActivacion(
+            @NotBlank(message = "Debe indicar el plan")
+            String planCodigo,
+            @NotNull(message = "Debe indicar el ciclo")
+            @Pattern(regexp = "MENSUAL|ANUAL", message = "El ciclo debe ser MENSUAL o ANUAL")
+            String ciclo
+    ) {
+    }
+}

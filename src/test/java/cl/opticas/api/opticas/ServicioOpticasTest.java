@@ -3,6 +3,7 @@ package cl.opticas.api.opticas;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
+import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,7 +18,7 @@ class ServicioOpticasTest {
     void resuelveSoloSlugDeOpticaActiva() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(42L);
         when(repositorio.findBySlugAndActivaTrue("vision-clara")).thenReturn(Optional.of(optica));
@@ -31,7 +32,7 @@ class ServicioOpticasTest {
     void normalizaElColorDeMarcaAlActualizar() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");
@@ -48,7 +49,7 @@ class ServicioOpticasTest {
     void usaElColorPorDefectoCuandoNoSeIndica() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");

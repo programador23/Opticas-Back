@@ -3,6 +3,7 @@ package cl.opticas.api.auth;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
+import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,15 +15,18 @@ public class ServicioAutenticacion {
 
     private final UsuarioRepositorio usuarioRepositorio;
     private final OpticaRepositorio opticaRepositorio;
+    private final ServicioSuscripciones servicioSuscripciones;
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
                                  OpticaRepositorio opticaRepositorio,
+                                 ServicioSuscripciones servicioSuscripciones,
                                  PasswordEncoder passwordEncoder,
                                  ServicioJwt servicioJwt) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
+        this.servicioSuscripciones = servicioSuscripciones;
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
     }
@@ -48,6 +52,10 @@ public class ServicioAutenticacion {
         Optica optica = usuario.getOptica();
         if (optica == null || !optica.isActiva()) {
             throw ApiException.prohibido("La optica se encuentra deshabilitada");
+        }
+        if (!servicioSuscripciones.puedeOperar(optica.getId())) {
+            throw ApiException.prohibido(
+                    "La suscripcion de la optica esta vencida. Contacte al administrador de la plataforma.");
         }
         return respuesta(UsuarioPrincipal.desde(usuario, optica));
     }

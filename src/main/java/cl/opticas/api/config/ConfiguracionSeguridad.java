@@ -50,6 +50,8 @@ public class ConfiguracionSeguridad {
                         .requestMatchers(HttpMethod.GET, "/api/publico/opticas/*/reserva",
                                 "/api/publico/opticas/*/disponibilidad").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/opticas/*/logo").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/publico/planes").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/publico/registro").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/opticas/*/reservas").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(filtroJwt, UsernamePasswordAuthenticationFilter.class)
