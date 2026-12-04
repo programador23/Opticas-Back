@@ -10,6 +10,7 @@ import cl.opticas.api.suscripciones.ServicioPlanes;
 import cl.opticas.api.suscripciones.ServicioPromociones;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.suscripciones.Suscripcion;
+import cl.opticas.api.suscripciones.SuscripcionRepositorio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,7 @@ public class ServicioPagos {
 
     private final PagoSuscripcionRepositorio pagoRepositorio;
     private final PlanRepositorio planRepositorio;
+    private final SuscripcionRepositorio suscripcionRepositorio;
     private final ServicioPromociones servicioPromociones;
     private final ServicioSuscripciones servicioSuscripciones;
     private final ConfiguracionMercadoPago configuracion;
@@ -46,12 +48,14 @@ public class ServicioPagos {
 
     public ServicioPagos(PagoSuscripcionRepositorio pagoRepositorio,
                          PlanRepositorio planRepositorio,
+                         SuscripcionRepositorio suscripcionRepositorio,
                          ServicioPromociones servicioPromociones,
                          ServicioSuscripciones servicioSuscripciones,
                          ConfiguracionMercadoPago configuracion,
                          ClienteMercadoPago cliente) {
         this.pagoRepositorio = pagoRepositorio;
         this.planRepositorio = planRepositorio;
+        this.suscripcionRepositorio = suscripcionRepositorio;
         this.servicioPromociones = servicioPromociones;
         this.servicioSuscripciones = servicioSuscripciones;
         this.configuracion = configuracion;
@@ -328,7 +332,20 @@ public class ServicioPagos {
     private PagoDto aDto(PagoSuscripcion pago) {
         Plan plan = planRepositorio.findById(pago.getPlanId())
                 .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
-        return PagoDto.de(pago, plan.getCodigo(), plan.getNombre());
+        return PagoDto.de(pago, plan.getCodigo(), plan.getNombre(), finDeSuscripcion(pago));
+    }
+
+    /**
+     * Fin de la suscripcion creada por este pago. Se resuelve en una consulta
+     * aparte para que el comprobante muestre hasta cuando queda vigente.
+     */
+    private LocalDate finDeSuscripcion(PagoSuscripcion pago) {
+        if (pago.getSuscripcionId() == null) {
+            return null;
+        }
+        return suscripcionRepositorio.findById(pago.getSuscripcionId())
+                .map(Suscripcion::getFin)
+                .orElse(null);
     }
 
     private Long parsearId(String valor) {

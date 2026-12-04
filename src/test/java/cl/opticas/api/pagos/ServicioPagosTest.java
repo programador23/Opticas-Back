@@ -9,6 +9,7 @@ import cl.opticas.api.suscripciones.Promocion;
 import cl.opticas.api.suscripciones.ServicioPromociones;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.suscripciones.Suscripcion;
+import cl.opticas.api.suscripciones.SuscripcionRepositorio;
 import cl.opticas.api.suscripciones.TipoPromocion;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ class ServicioPagosTest {
 
     private PagoSuscripcionRepositorio pagoRepositorio;
     private PlanRepositorio planRepositorio;
+    private SuscripcionRepositorio suscripcionRepositorio;
     private ServicioPromociones servicioPromociones;
     private ServicioSuscripciones servicioSuscripciones;
     private ConfiguracionMercadoPago configuracion;
@@ -38,12 +40,13 @@ class ServicioPagosTest {
     void preparar() {
         pagoRepositorio = mock(PagoSuscripcionRepositorio.class);
         planRepositorio = mock(PlanRepositorio.class);
+        suscripcionRepositorio = mock(SuscripcionRepositorio.class);
         servicioPromociones = mock(ServicioPromociones.class);
         servicioSuscripciones = mock(ServicioSuscripciones.class);
         configuracion = mock(ConfiguracionMercadoPago.class);
         cliente = mock(ClienteMercadoPago.class);
-        servicio = new ServicioPagos(pagoRepositorio, planRepositorio, servicioPromociones,
-                servicioSuscripciones, configuracion, cliente);
+        servicio = new ServicioPagos(pagoRepositorio, planRepositorio, suscripcionRepositorio,
+                servicioPromociones, servicioSuscripciones, configuracion, cliente);
 
         plan = new Plan();
         plan.setId(2L);

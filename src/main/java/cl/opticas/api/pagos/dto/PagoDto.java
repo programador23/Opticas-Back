@@ -2,6 +2,7 @@ package cl.opticas.api.pagos.dto;
 
 import cl.opticas.api.pagos.PagoSuscripcion;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /** Estado de un cobro de suscripcion. */
@@ -19,9 +20,18 @@ public record PagoDto(
         String urlCheckout,
         boolean simulado,
         LocalDateTime creadoEn,
-        LocalDateTime pagadoEn
+        LocalDateTime pagadoEn,
+        /** Fin de la suscripcion activada por este pago. Nulo si no se aprobo. */
+        LocalDate suscripcionFin,
+        /** Identificador del pago en Mercado Pago, para el comprobante. */
+        String pagoExternoId
 ) {
     public static PagoDto de(PagoSuscripcion pago, String planCodigo, String planNombre) {
+        return de(pago, planCodigo, planNombre, null);
+    }
+
+    public static PagoDto de(PagoSuscripcion pago, String planCodigo, String planNombre,
+                             LocalDate suscripcionFin) {
         return new PagoDto(
                 pago.getId(),
                 pago.getOpticaId(),
@@ -36,7 +46,9 @@ public record PagoDto(
                 pago.getUrlCheckout(),
                 pago.getPreferenciaId() != null && pago.getPreferenciaId().startsWith("SIM-"),
                 pago.getCreadoEn(),
-                pago.getPagadoEn()
+                pago.getPagadoEn(),
+                suscripcionFin,
+                pago.getPagoExternoId()
         );
     }
 }
