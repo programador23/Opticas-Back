@@ -21,15 +21,18 @@ public class ServicioAtenciones {
     private final ClienteRepositorio clienteRepositorio;
     private final ProfesionalRepositorio profesionalRepositorio;
     private final UsuarioRepositorio usuarioRepositorio;
+    private final FirmaFicha firmaFicha;
 
     public ServicioAtenciones(AtencionClinicaRepositorio atencionRepositorio,
                               ClienteRepositorio clienteRepositorio,
                               ProfesionalRepositorio profesionalRepositorio,
-                              UsuarioRepositorio usuarioRepositorio) {
+                              UsuarioRepositorio usuarioRepositorio,
+                              FirmaFicha firmaFicha) {
         this.atencionRepositorio = atencionRepositorio;
         this.clienteRepositorio = clienteRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
+        this.firmaFicha = firmaFicha;
     }
 
     /**
@@ -104,6 +107,11 @@ public class ServicioAtenciones {
         atencion.setMotivoDerivacion(solicitud.motivoDerivacion());
         atencion.setCreadoPor(usuarioId);
 
+        // Firma electronica simple: hash del contenido + sello de tiempo.
+        atencion.setHashSha256(firmaFicha.calcular(atencion));
+        atencion.setFirmadoEn(LocalDateTime.now());
+        atencion.setFirmadoPor(usuarioId);
+
         return mapear(atencionRepositorio.save(atencion), cliente, profesional);
     }
 
@@ -164,6 +172,6 @@ public class ServicioAtenciones {
 
     private AtencionDto mapear(AtencionClinica atencion, Cliente cliente, Profesional profesional) {
         return AtencionDto.de(atencion, cliente.getNombreCompleto(), cliente.getRut(),
-                profesional.getNombre());
+                profesional.getNombre(), firmaFicha.verificar(atencion));
     }
 }

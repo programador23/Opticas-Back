@@ -14,9 +14,12 @@ public record RecursoAuditado(String nombre, Long id, String accion) {
 
     /** Solo estos recursos contienen datos personales o clinicos. */
     private static final Set<String> SENSIBLES = Set.of(
-            "clientes", "recetas", "libro-recetas", "ordenes", "usuarios", "profesionales");
+            "clientes", "recetas", "libro-recetas", "ordenes", "usuarios", "profesionales",
+            "atenciones");
 
-    private static final Pattern RUTA = Pattern.compile("^/api/([a-z-]+)(?:/(\\d+))?");
+    private static final Pattern RUTA = Pattern.compile("^/api/([a-z-]+)");
+    /** Ultimo segmento numerico de la ruta: /api/atenciones/cliente/8 -> 8. */
+    private static final Pattern ID_AL_FINAL = Pattern.compile("/(\\d+)(?:/[a-z-]+)?/?$");
 
     public static RecursoAuditado de(Auditado anotacion, HttpServletRequest request) {
         return new RecursoAuditado(anotacion.recurso(), idDeRuta(request), anotacion.accion());
@@ -35,12 +38,16 @@ public record RecursoAuditado(String nombre, Long id, String accion) {
         return new RecursoAuditado(nombre, idDeRuta(request), accionDe(request.getMethod()));
     }
 
+    /**
+     * Toma el ultimo segmento numerico de la ruta, para que
+     * /api/atenciones/cliente/8 registre el 8 y no quede sin id.
+     */
     private static Long idDeRuta(HttpServletRequest request) {
-        Matcher coincidencia = RUTA.matcher(request.getRequestURI());
-        if (!coincidencia.find() || coincidencia.group(2) == null) {
+        Matcher coincidencia = ID_AL_FINAL.matcher(request.getRequestURI());
+        if (!coincidencia.find()) {
             return null;
         }
-        return Long.valueOf(coincidencia.group(2));
+        return Long.valueOf(coincidencia.group(1));
     }
 
     private static String accionDe(String metodo) {

@@ -121,6 +121,16 @@ public class AtencionClinica {
     @Column(name = "creado_por")
     private Long creadoPor;
 
+    /** SHA-256 del contenido clinico. Nulo mientras la ficha no se firma. */
+    @Column(name = "hash_sha256", length = 64)
+    private String hashSha256;
+
+    @Column(name = "firmado_en")
+    private LocalDateTime firmadoEn;
+
+    @Column(name = "firmado_por")
+    private Long firmadoPor;
+
     public Long getId() {
         return id;
     }
@@ -387,5 +397,29 @@ public class AtencionClinica {
 
     public void setCreadoPor(Long creadoPor) {
         this.creadoPor = creadoPor;
+    }
+
+    public String getHashSha256() {
+        return hashSha256;
+    }
+
+    public void setHashSha256(String hashSha256) {
+        this.hashSha256 = hashSha256;
+    }
+
+    public LocalDateTime getFirmadoEn() {
+        return firmadoEn;
+    }
+
+    public void setFirmadoEn(LocalDateTime firmadoEn) {
+        this.firmadoEn = firmadoEn;
+    }
+
+    public Long getFirmadoPor() {
+        return firmadoPor;
+    }
+
+    public void setFirmadoPor(Long firmadoPor) {
+        this.firmadoPor = firmadoPor;
     }
 }

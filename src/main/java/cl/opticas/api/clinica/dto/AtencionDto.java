@@ -41,10 +41,15 @@ public record AtencionDto(
         String plan,
         boolean derivado,
         String motivoDerivacion,
-        LocalDateTime creadoEn
+        LocalDateTime creadoEn,
+        String hashSha256,
+        LocalDateTime firmadoEn,
+        Long firmadoPor,
+        /** true si el contenido actual coincide con el hash firmado. */
+        boolean firmaValida
 ) {
     public static AtencionDto de(AtencionClinica atencion, String clienteNombre, String clienteRut,
-                                 String profesionalNombre) {
+                                 String profesionalNombre, boolean firmaValida) {
         return new AtencionDto(
                 atencion.getId(),
                 atencion.getClienteId(),
@@ -80,7 +85,11 @@ public record AtencionDto(
                 atencion.getPlan(),
                 atencion.isDerivado(),
                 atencion.getMotivoDerivacion(),
-                atencion.getCreadoEn()
+                atencion.getCreadoEn(),
+                atencion.getHashSha256(),
+                atencion.getFirmadoEn(),
+                atencion.getFirmadoPor(),
+                firmaValida
         );
     }
 }
