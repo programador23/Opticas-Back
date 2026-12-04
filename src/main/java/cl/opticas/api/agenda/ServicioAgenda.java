@@ -3,6 +3,7 @@ package cl.opticas.api.agenda;
 import cl.opticas.api.agenda.dto.CitaDto;
 import cl.opticas.api.agenda.dto.SolicitudCita;
 import cl.opticas.api.agenda.dto.SolicitudReservaPublica;
+import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.recetas.RecetaRepositorio;
 import cl.opticas.api.comun.ApiException;
@@ -15,6 +16,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class ServicioAgenda {
@@ -123,8 +125,47 @@ public class ServicioAgenda {
         cita.setPacienteTelefono(solicitud.pacienteTelefono().trim());
         cita.setInicio(inicio);
         cita.setFin(fin);
+        // Vincula o crea el paciente para que el tecnologo no lo digite de nuevo.
+        cita.setClienteId(clienteDeReserva(opticaId, solicitud).orElse(null));
         citaRepositorio.save(cita);
         return new ReservaCreada(inicio, fin, p.getNombre());
+    }
+
+    /**
+     * Resuelve el paciente de una reserva publica. Si el RUT ya existe en la
+     * optica se reutiliza y solo se completan los campos vacios: nunca se
+     * sobrescriben datos que el meson ya habia registrado. Si no existe se crea,
+     * marcando el origen para que el admin pueda distinguirlo.
+     *
+     * Sin RUT valido no se crea paciente: la cita queda con los datos de texto,
+     * como antes, para no llenar el maestro de clientes sin identificar.
+     */
+    private Optional<Long> clienteDeReserva(Long opticaId, SolicitudReservaPublica solicitud) {
+        String rut = solicitud.pacienteRut();
+        if (rut == null || rut.isBlank() || !Rut.esValido(rut)) {
+            return Optional.empty();
+        }
+        String normalizado = Rut.normalizar(rut);
+        Optional<Cliente> existente = clientes.findByOpticaIdAndRut(opticaId, normalizado);
+        if (existente.isPresent()) {
+            Cliente cliente = existente.get();
+            boolean cambio = false;
+            if (cliente.getTelefonoWhatsapp() == null || cliente.getTelefonoWhatsapp().isBlank()) {
+                cliente.setTelefonoWhatsapp(solicitud.pacienteTelefono().trim());
+                cambio = true;
+            }
+            if (cambio) {
+                clientes.save(cliente);
+            }
+            return Optional.of(cliente.getId());
+        }
+        Cliente nuevo = new Cliente();
+        nuevo.setOpticaId(opticaId);
+        nuevo.setRut(normalizado);
+        nuevo.setNombreCompleto(solicitud.pacienteNombre().trim());
+        nuevo.setTelefonoWhatsapp(solicitud.pacienteTelefono().trim());
+        nuevo.setNotas("Creado desde la reserva publica el " + LocalDate.now(ServicioProfesionales.ZONA));
+        return Optional.of(clientes.save(nuevo).getId());
     }
 
     public record ReservaCreada(LocalDateTime inicio, LocalDateTime fin, String profesionalNombre) {}

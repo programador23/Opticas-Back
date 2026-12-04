@@ -3,6 +3,7 @@ package cl.opticas.api.agenda;
 import cl.opticas.api.agenda.dto.SolicitudCita;
 import cl.opticas.api.agenda.dto.SolicitudProfesional;
 import cl.opticas.api.agenda.dto.SolicitudReservaPublica;
+import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.EstadoCita;
@@ -52,6 +53,15 @@ class ServicioAgendaTest {
         o.setNombre("Optica");
         o.setActiva(true);
         when(opticas.bloquear(10L)).thenReturn(Optional.of(o));
+        // Por defecto el RUT no existe y el alta devuelve el mismo objeto con id.
+        when(clientes.findByOpticaIdAndRut(anyLong(), anyString())).thenReturn(Optional.empty());
+        when(clientes.save(any())).thenAnswer(inv -> {
+            Cliente guardado = inv.getArgument(0);
+            if (guardado.getId() == null) {
+                ReflectionTestUtils.setField(guardado, "id", 99L);
+            }
+            return guardado;
+        });
         when(opticas.findById(10L)).thenReturn(Optional.of(o));
     }
 
@@ -97,6 +107,60 @@ class ServicioAgendaTest {
         assertThrows(ApiException.class, () -> agenda.reservar(10L,
                 new SolicitudReservaPublica(1L, fecha, "09:00", "Paciente", "12345678-9", "123456789")));
         verify(citas, never()).save(any());
+    }
+
+    @Test
+    void reservaConRutNuevoCreaElPacienteYLoVinculaALaCita() {
+        when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.empty());
+
+        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+                "Paciente Nuevo", "12.345.678-5", "123456789"));
+
+        verify(clientes).save(argThat(c -> c.getRut().equals("12345678-5")
+                && c.getNombreCompleto().equals("Paciente Nuevo")
+                && c.getNotas() != null && c.getNotas().contains("reserva publica")));
+        verify(citas).save(argThat(c -> Long.valueOf(99L).equals(c.getClienteId())));
+    }
+
+    @Test
+    void reservaConRutExistenteReutilizaElPacienteSinDuplicarlo() {
+        Cliente existente = new Cliente();
+        ReflectionTestUtils.setField(existente, "id", 42L);
+        existente.setOpticaId(10L);
+        existente.setRut("12345678-5");
+        existente.setNombreCompleto("Paciente Original");
+        existente.setTelefonoWhatsapp("56911111111");
+        when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.of(existente));
+
+        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+                "Otro Nombre", "12.345.678-5", "56999999999"));
+
+        verify(clientes, never()).save(any());
+        verify(citas).save(argThat(c -> Long.valueOf(42L).equals(c.getClienteId())));
+    }
+
+    @Test
+    void reservaConRutExistenteSinTelefonoLoCompleta() {
+        Cliente existente = new Cliente();
+        ReflectionTestUtils.setField(existente, "id", 42L);
+        existente.setOpticaId(10L);
+        existente.setRut("12345678-5");
+        existente.setNombreCompleto("Paciente Original");
+        when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.of(existente));
+
+        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+                "Paciente Original", "12.345.678-5", "56999999999"));
+
+        verify(clientes).save(argThat(c -> "56999999999".equals(c.getTelefonoWhatsapp())));
+    }
+
+    @Test
+    void reservaSinRutNoCreaPaciente() {
+        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+                "Paciente", null, "123456789"));
+
+        verify(clientes, never()).save(any());
+        verify(citas).save(argThat(c -> c.getClienteId() == null));
     }
 
     @Test
