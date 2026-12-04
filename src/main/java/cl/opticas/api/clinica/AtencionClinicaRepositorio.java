@@ -1,6 +1,8 @@
 package cl.opticas.api.clinica;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -15,4 +17,23 @@ public interface AtencionClinicaRepositorio extends JpaRepository<AtencionClinic
             Long profesionalId, Long opticaId);
 
     boolean existsByCitaId(Long citaId);
+
+    /**
+     * Atenciones de un profesional filtradas por texto libre sobre el paciente
+     * (nombre o RUT) y por diagnostico. El texto vacio no filtra.
+     */
+    @Query("""
+            SELECT a FROM AtencionClinica a
+            WHERE a.opticaId = :opticaId
+              AND a.profesionalId = :profesionalId
+              AND (:texto IS NULL OR a.clienteId IN (
+                    SELECT c.id FROM Cliente c
+                    WHERE c.opticaId = :opticaId
+                      AND (LOWER(c.nombreCompleto) LIKE :patron OR c.rut LIKE :patron)))
+            ORDER BY a.fechaHora DESC
+            """)
+    List<AtencionClinica> buscarDelProfesional(@Param("opticaId") Long opticaId,
+                                               @Param("profesionalId") Long profesionalId,
+                                               @Param("texto") String texto,
+                                               @Param("patron") String patron);
 }

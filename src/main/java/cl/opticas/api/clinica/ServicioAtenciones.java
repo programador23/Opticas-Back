@@ -129,11 +129,24 @@ public class ServicioAtenciones {
     /** Atenciones del profesional, para su propia agenda. */
     @Transactional(readOnly = true)
     public List<AtencionDto> historialProfesional(Long profesionalId, Long opticaId) {
+        return historialProfesional(profesionalId, opticaId, null);
+    }
+
+    /**
+     * Atenciones del profesional filtradas por nombre o RUT del paciente.
+     * El texto vacio devuelve todo el historial.
+     */
+    @Transactional(readOnly = true)
+    public List<AtencionDto> historialProfesional(Long profesionalId, Long opticaId, String texto) {
         Profesional profesional = profesionalRepositorio
                 .findByIdAndOpticaId(profesionalId, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+
+        String limpio = texto == null || texto.isBlank() ? null : texto.trim();
+        String patron = limpio == null ? null : "%" + limpio.toLowerCase() + "%";
+
         return atencionRepositorio
-                .findByProfesionalIdAndOpticaIdOrderByFechaHoraDesc(profesionalId, opticaId)
+                .buscarDelProfesional(opticaId, profesionalId, limpio, patron)
                 .stream()
                 .map(atencion -> mapear(atencion, clienteDe(atencion, opticaId), profesional))
                 .toList();
