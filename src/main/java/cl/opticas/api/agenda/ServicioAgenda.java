@@ -46,6 +46,12 @@ public class ServicioAgenda {
                 .stream().map(CitaDto::de).toList();
     }
 
+    /** Nombre del profesional, para filtrar la agenda del tecnologo. */
+    @Transactional(readOnly = true)
+    public String nombreProfesional(Long opticaId, Long profesionalId) {
+        return profesionales.obtener(opticaId, profesionalId, false).getNombre();
+    }
+
     private List<Cita> buscarRango(Long opticaId, LocalDate inicio, int dias, String profesional) {
         String filtro = vacio(profesional);
         return filtro == null

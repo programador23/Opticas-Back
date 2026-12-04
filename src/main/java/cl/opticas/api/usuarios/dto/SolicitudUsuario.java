@@ -21,7 +21,11 @@ public record SolicitudUsuario(
         String password,
 
         @NotBlank(message = "El rol es obligatorio")
-        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR", message = "El rol debe ser ADMIN_OPTICA o VENDEDOR")
-        String rol
+        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR|TECNOLOGO",
+                message = "El rol debe ser ADMIN_OPTICA, VENDEDOR o TECNOLOGO")
+        String rol,
+
+        /** Obligatorio cuando el rol es TECNOLOGO. */
+        Long profesionalId
 ) {
 }

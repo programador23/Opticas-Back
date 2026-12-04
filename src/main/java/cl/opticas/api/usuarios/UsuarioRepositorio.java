@@ -17,6 +17,9 @@ public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
 
     Optional<Usuario> findByIdAndOpticaId(Long id, Long opticaId);
 
+    /** Usuario asociado a un profesional de agenda. A lo sumo uno por indice unico. */
+    Optional<Usuario> findByProfesionalId(Long profesionalId);
+
     long countByOpticaIdAndRolAndActivoTrue(Long opticaId, String rol);
 
     /**

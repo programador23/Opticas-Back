@@ -50,20 +50,36 @@ public class ControladorLibroRecetas {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int tamano) {
+        contextoOptica.exigirOperador();
         FiltroLibroRecetas filtro = new FiltroLibroRecetas(folio, texto, estado, desde, hasta);
         Pageable pageable = PageRequest.of(pagina, tamano);
-        return Pagina.de(servicioRecetas.libro(contextoOptica.opticaId(), filtro, pageable));
+        return Pagina.de(servicioRecetas.libro(contextoOptica.opticaId(), filtro, pageable,
+                profesionalDelUsuario()));
     }
 
     @GetMapping("/{id}")
     public RecetaDto obtener(@PathVariable Long id) {
+        contextoOptica.exigirOperador();
         return servicioRecetas.obtener(id, contextoOptica.opticaId());
     }
 
     @PatchMapping("/{id}/anular")
     public RecetaDto anular(@PathVariable Long id, @RequestBody MotivoAnulacion solicitud) {
+        contextoOptica.exigirOperador();
         return servicioRecetas.anular(id, contextoOptica.opticaId(),
                 contextoOptica.usuarioId(), solicitud.motivo());
+    }
+
+    /**
+     * El tecnologo solo ve las recetas que emitio el. El admin y el master
+     * ven el libro completo de la optica.
+     */
+    private String profesionalDelUsuario() {
+        if (!contextoOptica.actual().esTecnologo()) {
+            return null;
+        }
+        return servicioRecetas.nombreProfesional(contextoOptica.opticaId(),
+                contextoOptica.profesionalId());
     }
 
     @GetMapping("/exportar")
@@ -77,7 +93,7 @@ public class ControladorLibroRecetas {
             HttpServletResponse response) throws IOException {
         Long opticaId = contextoOptica.opticaId();
         FiltroLibroRecetas filtro = new FiltroLibroRecetas(folio, texto, estado, desde, hasta);
-        var recetas = servicioRecetas.libroCompleto(opticaId, filtro);
+        var recetas = servicioRecetas.libroCompleto(opticaId, filtro, profesionalDelUsuario());
         var optica = servicioRecetas.optica(opticaId);
 
         boolean excel = "excel".equalsIgnoreCase(formato) || "xlsx".equalsIgnoreCase(formato);

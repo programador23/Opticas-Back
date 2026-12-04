@@ -12,9 +12,15 @@ public record UsuarioDto(
         boolean activo,
         Long opticaId,
         String opticaNombre,
+        Long profesionalId,
+        String profesionalNombre,
         LocalDateTime creadoEn
 ) {
     public static UsuarioDto de(Usuario usuario) {
+        return de(usuario, null);
+    }
+
+    public static UsuarioDto de(Usuario usuario, String profesionalNombre) {
         return new UsuarioDto(
                 usuario.getId(),
                 usuario.getNombre(),
@@ -23,6 +29,8 @@ public record UsuarioDto(
                 usuario.isActivo(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getId(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getNombre(),
+                usuario.getProfesionalId(),
+                profesionalNombre,
                 usuario.getCreadoEn()
         );
     }

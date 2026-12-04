@@ -24,10 +24,18 @@ public class UsuarioPrincipal implements UserDetails {
     private final String email;
     private final String rol;
     private final String passwordHash;
+    private final Long profesionalId;
 
     public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
                             String opticaLogoHash, String nombre, String email, String rol,
                             String passwordHash) {
+        this(id, opticaId, opticaNombre, opticaColor, opticaLogoHash, nombre, email, rol,
+                passwordHash, null);
+    }
+
+    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
+                            String opticaLogoHash, String nombre, String email, String rol,
+                            String passwordHash, Long profesionalId) {
         this.id = id;
         this.opticaId = opticaId;
         this.opticaNombre = opticaNombre;
@@ -37,6 +45,7 @@ public class UsuarioPrincipal implements UserDetails {
         this.email = email;
         this.rol = rol;
         this.passwordHash = passwordHash;
+        this.profesionalId = profesionalId;
     }
 
     /** Compatibilidad con llamadas que aun no indican color ni logo. */
@@ -63,7 +72,8 @@ public class UsuarioPrincipal implements UserDetails {
                 usuario.getNombre(),
                 usuario.getEmail(),
                 usuario.getRol(),
-                usuario.getPasswordHash()
+                usuario.getPasswordHash(),
+                usuario.getProfesionalId()
         );
     }
 
@@ -101,6 +111,15 @@ public class UsuarioPrincipal implements UserDetails {
 
     public boolean esAdmin() {
         return "ADMIN_OPTICA".equals(rol);
+    }
+
+    /** Tecnologo medico: opera su propia agenda y las recetas de sus pacientes. */
+    public boolean esTecnologo() {
+        return "TECNOLOGO".equals(rol);
+    }
+
+    public Long getProfesionalId() {
+        return profesionalId;
     }
 
     /** Administrador de plataforma: opera sobre cualquier optica. */

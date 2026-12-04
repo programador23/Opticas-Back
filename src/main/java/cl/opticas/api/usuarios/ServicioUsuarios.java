@@ -1,5 +1,7 @@
 package cl.opticas.api.usuarios;
 
+import cl.opticas.api.agenda.Profesional;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
@@ -12,26 +14,37 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class ServicioUsuarios {
 
     private final UsuarioRepositorio usuarioRepositorio;
     private final OpticaRepositorio opticaRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
     private final PasswordEncoder passwordEncoder;
 
     public ServicioUsuarios(UsuarioRepositorio usuarioRepositorio,
                             OpticaRepositorio opticaRepositorio,
+                            ProfesionalRepositorio profesionalRepositorio,
                             PasswordEncoder passwordEncoder) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
     public List<UsuarioDto> listar(Long opticaId) {
+        Map<Long, String> profesionales = profesionalRepositorio
+                .findByOpticaIdOrderByNombreAsc(opticaId).stream()
+                .collect(Collectors.toMap(Profesional::getId, Profesional::getNombre));
         return usuarioRepositorio.findByOpticaIdOrderByNombreAsc(opticaId).stream()
-                .map(UsuarioDto::de)
+                .map(usuario -> UsuarioDto.de(usuario,
+                        usuario.getProfesionalId() == null
+                                ? null
+                                : profesionales.get(usuario.getProfesionalId())))
                 .toList();
     }
 
@@ -43,6 +56,8 @@ public class ServicioUsuarios {
         if (usuarioRepositorio.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
         }
+        Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
+                solicitud.profesionalId(), null);
 
         Usuario usuario = new Usuario();
         usuario.setOptica(optica);
@@ -50,8 +65,10 @@ public class ServicioUsuarios {
         usuario.setEmail(email);
         usuario.setPasswordHash(passwordEncoder.encode(solicitud.password()));
         usuario.setRol(solicitud.rol());
+        usuario.setProfesionalId(profesionalId);
         usuario.setActivo(true);
-        return UsuarioDto.de(usuarioRepositorio.save(usuario));
+        return UsuarioDto.de(usuarioRepositorio.save(usuario),
+                nombreProfesional(opticaId, profesionalId));
     }
 
     @Transactional
@@ -63,18 +80,59 @@ public class ServicioUsuarios {
                 throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
             });
         }
+        Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
+                solicitud.profesionalId(), id);
         usuario.setNombre(solicitud.nombre().trim());
         usuario.setEmail(email);
         usuario.setRol(solicitud.rol());
+        usuario.setProfesionalId(profesionalId);
         usuario.setActivo(solicitud.activo());
-        return UsuarioDto.de(usuarioRepositorio.save(usuario));
+        return UsuarioDto.de(usuarioRepositorio.save(usuario),
+                nombreProfesional(opticaId, profesionalId));
+    }
+
+    /**
+     * Un TECNOLOGO debe apuntar a un profesional activo de la misma optica y
+     * sin otro usuario asociado. Los demas roles no llevan profesional.
+     */
+    private Long validarProfesional(Long opticaId, String rol, Long profesionalId,
+                                    Long usuarioId) {
+        if (!"TECNOLOGO".equals(rol)) {
+            return null;
+        }
+        if (profesionalId == null) {
+            throw ApiException.solicitudInvalida(
+                    "Debe indicar el profesional asociado al tecnologo");
+        }
+        Profesional profesional = profesionalRepositorio
+                .findByIdAndOpticaId(profesionalId, opticaId)
+                .orElseThrow(() -> ApiException.solicitudInvalida(
+                        "El profesional indicado no pertenece a la optica"));
+        if (!profesional.isActivo()) {
+            throw ApiException.solicitudInvalida("El profesional indicado esta inactivo");
+        }
+        usuarioRepositorio.findByProfesionalId(profesionalId)
+                .filter(otro -> !otro.getId().equals(usuarioId))
+                .ifPresent(otro -> {
+                    throw ApiException.conflicto(
+                            "El profesional ya tiene un usuario asociado: " + otro.getEmail());
+                });
+        return profesionalId;
+    }
+
+    private String nombreProfesional(Long opticaId, Long profesionalId) {
+        if (profesionalId == null) return null;
+        return profesionalRepositorio.findByIdAndOpticaId(profesionalId, opticaId)
+                .map(Profesional::getNombre)
+                .orElse(null);
     }
 
     @Transactional
     public UsuarioDto cambiarPassword(Long id, Long opticaId, SolicitudCambioPassword solicitud) {
         Usuario usuario = buscarEntidad(id, opticaId);
         usuario.setPasswordHash(passwordEncoder.encode(solicitud.password()));
-        return UsuarioDto.de(usuarioRepositorio.save(usuario));
+        return UsuarioDto.de(usuarioRepositorio.save(usuario),
+                nombreProfesional(opticaId, usuario.getProfesionalId()));
     }
 
     /**

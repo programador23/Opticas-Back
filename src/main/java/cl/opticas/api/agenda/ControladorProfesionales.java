@@ -24,7 +24,15 @@ public class ControladorProfesionales {
     @GetMapping("/enlace")
     public ServicioOpticas.EnlaceAgenda enlace() { return opticas.enlace(contexto.opticaId()); }
     @GetMapping("/profesionales")
-    public List<ProfesionalDto> listar() { return servicio.listar(contexto.opticaId()); }
+    public List<ProfesionalDto> listar(@RequestParam(required = false) Long opticaId) {
+        // El master gestiona usuarios de cualquier optica sin tener una activa,
+        // asi que puede indicar la optica explicitamente.
+        if (opticaId != null) {
+            contexto.exigirMaster();
+            return servicio.listar(opticaId);
+        }
+        return servicio.listar(contexto.opticaId());
+    }
     @PostMapping("/profesionales")
     public ProfesionalDto crear(@Valid @RequestBody SolicitudProfesional solicitud) {
         contexto.exigirAdmin();

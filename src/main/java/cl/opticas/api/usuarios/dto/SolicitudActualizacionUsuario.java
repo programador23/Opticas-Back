@@ -17,8 +17,12 @@ public record SolicitudActualizacionUsuario(
         String email,
 
         @NotBlank(message = "El rol es obligatorio")
-        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR", message = "El rol debe ser ADMIN_OPTICA o VENDEDOR")
+        @Pattern(regexp = "ADMIN_OPTICA|VENDEDOR|TECNOLOGO",
+                message = "El rol debe ser ADMIN_OPTICA, VENDEDOR o TECNOLOGO")
         String rol,
+
+        /** Obligatorio cuando el rol es TECNOLOGO. */
+        Long profesionalId,
 
         boolean activo
 ) {

@@ -40,6 +40,29 @@ public class ContextoOptica {
         }
     }
 
+    /**
+     * Permite al administrador de la optica y al tecnologo. Se usa en las
+     * pantallas que ambos comparten: agenda y libro de recetas.
+     */
+    public void exigirOperador() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esMaster() && !principal.esTecnologo()) {
+            throw ApiException.prohibido("Esta operacion requiere rol ADMIN_OPTICA o TECNOLOGO");
+        }
+    }
+
+    /**
+     * Id del profesional de agenda del tecnologo autenticado. Es la unica
+     * fuente valida para filtrar sus citas: nunca se acepta desde el cliente.
+     */
+    public Long profesionalId() {
+        UsuarioPrincipal principal = actual();
+        if (principal.getProfesionalId() == null) {
+            throw ApiException.prohibido("El usuario no tiene un profesional asociado");
+        }
+        return principal.getProfesionalId();
+    }
+
     public void exigirMaster() {
         if (!actual().esMaster()) {
             throw ApiException.prohibido("Esta operacion requiere rol MASTER");

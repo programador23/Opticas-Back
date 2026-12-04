@@ -22,6 +22,7 @@ public class Profesional {
     private List<Horario> horarios = new ArrayList<>();
 
     public Long getId() { return id; }
+    public void setId(Long id) { this.id = id; }
     public Long getOpticaId() { return opticaId; }
     public void setOpticaId(Long opticaId) { this.opticaId = opticaId; }
     public String getNombre() { return nombre; }
