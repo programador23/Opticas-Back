@@ -54,6 +54,10 @@ public class AuditoriaAcceso {
     @Column(length = 60)
     private String agente;
 
+    /** SHA-256 del documento firmado, anclado fuera de la fila original. */
+    @Column(name = "hash_evidencia", length = 64)
+    private String hashEvidencia;
+
     @Column(name = "ocurrido_en", nullable = false)
     private LocalDateTime ocurridoEn = LocalDateTime.now();
 
@@ -147,6 +151,14 @@ public class AuditoriaAcceso {
 
     public void setAgente(String agente) {
         this.agente = agente;
+    }
+
+    public String getHashEvidencia() {
+        return hashEvidencia;
+    }
+
+    public void setHashEvidencia(String hashEvidencia) {
+        this.hashEvidencia = hashEvidencia;
     }
 
     public LocalDateTime getOcurridoEn() {

@@ -19,6 +19,18 @@ public interface AtencionClinicaRepositorio extends JpaRepository<AtencionClinic
     boolean existsByCitaId(Long citaId);
 
     /**
+     * Hash anclado en auditoria para una atencion. Es la evidencia
+     * independiente: si la fila original se altera, este valor no cambia.
+     */
+    @Query(value = """
+            SELECT hash_evidencia FROM auditoria_acceso
+            WHERE recurso = 'atenciones' AND recurso_id = :atencionId
+              AND accion = 'FIRMAR' AND hash_evidencia IS NOT NULL
+            ORDER BY id ASC LIMIT 1
+            """, nativeQuery = true)
+    String hashAnclado(@Param("atencionId") Long atencionId);
+
+    /**
      * Atenciones de un profesional filtradas por texto libre sobre el paciente
      * (nombre o RUT) y por diagnostico. El texto vacio no filtra.
      */

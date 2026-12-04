@@ -2,6 +2,7 @@ package cl.opticas.api.clinica;
 
 import cl.opticas.api.agenda.Profesional;
 import cl.opticas.api.agenda.ProfesionalRepositorio;
+import cl.opticas.api.auditoria.ServicioAuditoria;
 import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.clinica.dto.AtencionDto;
@@ -11,6 +12,8 @@ import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -22,17 +25,20 @@ public class ServicioAtenciones {
     private final ProfesionalRepositorio profesionalRepositorio;
     private final UsuarioRepositorio usuarioRepositorio;
     private final FirmaFicha firmaFicha;
+    private final ServicioAuditoria auditoria;
 
     public ServicioAtenciones(AtencionClinicaRepositorio atencionRepositorio,
                               ClienteRepositorio clienteRepositorio,
                               ProfesionalRepositorio profesionalRepositorio,
                               UsuarioRepositorio usuarioRepositorio,
-                              FirmaFicha firmaFicha) {
+                              FirmaFicha firmaFicha,
+                              ServicioAuditoria auditoria) {
         this.atencionRepositorio = atencionRepositorio;
         this.clienteRepositorio = clienteRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
         this.firmaFicha = firmaFicha;
+        this.auditoria = auditoria;
     }
 
     /**
@@ -108,11 +114,18 @@ public class ServicioAtenciones {
         atencion.setCreadoPor(usuarioId);
 
         // Firma electronica simple: hash del contenido + sello de tiempo.
-        atencion.setHashSha256(firmaFicha.calcular(atencion));
-        atencion.setFirmadoEn(LocalDateTime.now());
+        String hash = firmaFicha.calcular(atencion);
+        LocalDateTime firmadoEn = LocalDateTime.now();
+        atencion.setHashSha256(hash);
+        atencion.setFirmadoEn(firmadoEn);
         atencion.setFirmadoPor(usuarioId);
 
-        return mapear(atencionRepositorio.save(atencion), cliente, profesional);
+        AtencionClinica guardada = atencionRepositorio.save(atencion);
+        // Ancla el hash en el registro append-only: si alguien altera la fila y
+        // recalcula el hash, el original sigue en auditoria.
+        auditoria.registrarFirma(guardada.getId(), hash, firmadoEn);
+
+        return mapear(guardada, cliente, profesional);
     }
 
     @Transactional(readOnly = true)
@@ -170,8 +183,24 @@ public class ServicioAtenciones {
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
     }
 
+    /**
+     * Verifica la firma contra el hash anclado en auditoria, que es la
+     * evidencia independiente. Si no hay ancla (fichas anteriores a V18) cae
+     * al hash de la propia fila.
+     */
+    private boolean firmaValida(AtencionClinica atencion) {
+        if (atencion.getHashSha256() == null) {
+            return false;
+        }
+        String anclado = atencionRepositorio.hashAnclado(atencion.getId());
+        String esperado = anclado != null ? anclado : atencion.getHashSha256();
+        return MessageDigest.isEqual(
+                esperado.getBytes(StandardCharsets.UTF_8),
+                firmaFicha.calcular(atencion).getBytes(StandardCharsets.UTF_8));
+    }
+
     private AtencionDto mapear(AtencionClinica atencion, Cliente cliente, Profesional profesional) {
         return AtencionDto.de(atencion, cliente.getNombreCompleto(), cliente.getRut(),
-                profesional.getNombre(), firmaFicha.verificar(atencion));
+                profesional.getNombre(), firmaValida(atencion));
     }
 }

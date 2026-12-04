@@ -6,6 +6,7 @@ import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.clinica.dto.AtencionDto;
 import cl.opticas.api.clinica.dto.SolicitudAtencion;
+import cl.opticas.api.auditoria.ServicioAuditoria;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,7 @@ class ServicioAtencionesTest {
     @Mock ClienteRepositorio clientes;
     @Mock ProfesionalRepositorio profesionales;
     @Mock UsuarioRepositorio usuarios;
+    @Mock ServicioAuditoria auditoria;
     @Spy FirmaFicha firmaFicha = new FirmaFicha();
     @InjectMocks ServicioAtenciones servicio;
 

@@ -96,6 +96,34 @@ public class ServicioAuditoria {
         }
     }
 
+    /**
+     * Ancla el hash de una ficha firmada en el registro append-only. Aunque
+     * alguien altere la fila de la atencion y recalcule su hash, el original
+     * queda aqui y no puede modificarse.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarFirma(Long atencionId, String hash, java.time.LocalDateTime firmadoEn) {
+        try {
+            UsuarioPrincipal principal = principalActual();
+
+            AuditoriaAcceso fila = new AuditoriaAcceso();
+            fila.setOpticaId(principal == null ? null : principal.getOpticaId());
+            fila.setOpticaNombre(principal == null ? null : principal.getOpticaNombre());
+            fila.setUsuarioId(principal == null ? null : principal.getId());
+            fila.setUsuarioEmail(principal == null ? "anonimo" : principal.getEmail());
+            fila.setUsuarioRol(principal == null ? "ANONIMO" : principal.getRol());
+            fila.setRecurso("atenciones");
+            fila.setRecursoId(atencionId);
+            fila.setAccion("FIRMAR");
+            fila.setResultado("OK");
+            fila.setHashEvidencia(hash);
+            fila.setOcurridoEn(firmadoEn == null ? java.time.LocalDateTime.now() : firmadoEn);
+            repositorio.save(fila);
+        } catch (Exception ex) {
+            log.error("No se pudo anclar la firma de la atencion {}", atencionId, ex);
+        }
+    }
+
     private UsuarioPrincipal principalActual() {
         Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
         if (autenticacion == null || !(autenticacion.getPrincipal() instanceof UsuarioPrincipal principal)) {
