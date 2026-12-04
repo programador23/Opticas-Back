@@ -53,6 +53,7 @@ public class ConfiguracionSeguridad {
                         .requestMatchers(HttpMethod.GET, "/api/publico/planes").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/registro").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/opticas/*/reservas").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/publico/pagos/webhook").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(filtroJwt, UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(manejo -> manejo

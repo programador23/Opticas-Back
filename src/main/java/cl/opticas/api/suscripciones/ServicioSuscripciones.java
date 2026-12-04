@@ -64,10 +64,40 @@ public class ServicioSuscripciones {
                 .orElseThrow(() -> ApiException.solicitudInvalida("El plan indicado no existe"));
         LocalDate hoy = LocalDate.now();
 
-        // Cierra la suscripcion vigente anterior, si existe. Se marca VENCIDA
-        // cuando ya expiro y CANCELADA cuando se reemplaza antes de tiempo.
-        // El flush es necesario para que el indice unico parcial libere la
-        // optica antes de insertar la nueva suscripcion.
+        long montoLista = ciclo == Ciclo.ANUAL ? plan.getPrecioAnualClp() : plan.getPrecioMensualClp();
+        Promocion promocion = servicioPromociones.mejorPara(plan.getId(), montoLista, hoy);
+        long descuento = promocion == null ? 0 : promocion.descuento(montoLista);
+
+        Suscripcion guardada = reemplazarVigente(opticaId, plan, ciclo, hoy,
+                montoLista - descuento, descuento,
+                promocion == null ? null : promocion.getId());
+        return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
+    }
+
+    /**
+     * Activa la suscripcion de un pago ya aprobado. El monto y el descuento
+     * vienen del pago: se congelaron al abrir el checkout, asi que un cambio
+     * de precio o de promocion posterior no altera lo que el cliente pago.
+     */
+    @Transactional
+    public Suscripcion activarPagada(Long opticaId, Long planId, Ciclo ciclo,
+                                     long montoClp, long descuentoClp, Long promocionId) {
+        Plan plan = planRepositorio.findById(planId)
+                .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
+        LocalDate hoy = LocalDate.now();
+        Suscripcion guardada = reemplazarVigente(opticaId, plan, ciclo, hoy,
+                montoClp, descuentoClp, promocionId);
+        return guardada;
+    }
+
+    /**
+     * Cierra la suscripcion vigente anterior e inserta la nueva. Se marca
+     * VENCIDA cuando ya expiro y CANCELADA cuando se reemplaza antes de
+     * tiempo. El flush es necesario para que el indice unico parcial libere
+     * la optica antes de insertar la nueva suscripcion.
+     */
+    private Suscripcion reemplazarVigente(Long opticaId, Plan plan, Ciclo ciclo, LocalDate hoy,
+                                          long montoClp, long descuentoClp, Long promocionId) {
         suscripcionRepositorio
                 .findByOpticaIdAndEstadoIn(opticaId,
                         List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
@@ -79,10 +109,6 @@ public class ServicioSuscripciones {
                     suscripcionRepositorio.saveAndFlush(anterior);
                 });
 
-        long montoLista = ciclo == Ciclo.ANUAL ? plan.getPrecioAnualClp() : plan.getPrecioMensualClp();
-        Promocion promocion = servicioPromociones.mejorPara(plan.getId(), montoLista, hoy);
-        long descuento = promocion == null ? 0 : promocion.descuento(montoLista);
-
         Suscripcion nueva = new Suscripcion();
         nueva.setOpticaId(opticaId);
         nueva.setPlanId(plan.getId());
@@ -90,11 +116,10 @@ public class ServicioSuscripciones {
         nueva.setEstado(EstadoSuscripcion.ACTIVA);
         nueva.setInicio(hoy);
         nueva.setFin(ciclo == Ciclo.ANUAL ? hoy.plusYears(1) : hoy.plusMonths(1));
-        nueva.setMontoClp(montoLista - descuento);
-        nueva.setDescuentoClp(descuento);
-        nueva.setPromocionId(promocion == null ? null : promocion.getId());
-        Suscripcion guardada = suscripcionRepositorio.save(nueva);
-        return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
+        nueva.setMontoClp(montoClp);
+        nueva.setDescuentoClp(descuentoClp);
+        nueva.setPromocionId(promocionId);
+        return suscripcionRepositorio.save(nueva);
     }
 
     @Transactional(readOnly = true)

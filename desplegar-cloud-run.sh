@@ -5,6 +5,9 @@
 # Uso:
 #   export DB_PASSWORD='password_real'
 #   export JWT_SECRET="$(openssl rand -base64 48)"
+#   export MP_ACCESS_TOKEN='APP_USR-...'      # opcional: sin el, modo simulado
+#   export MP_WEBHOOK_SECRET='...'            # opcional: sin el, webhook 403
+#   export MP_URL_FRONTEND='https://...'      # opcional: default = web.app
 #   ./desplegar-cloud-run.sh
 #
 # El script se ubica siempre en la carpeta del proyecto, para que
@@ -37,7 +40,7 @@ fi
 # Si el servicio ya existia con las variables definidas de otra forma, hay
 # que quitarlas antes de volver a crearlas.
 limpiar_variables() {
-  local vars="DB_URL,DB_USER,DB_PASSWORD,JWT_SECRET,CORS_ORIGINS"
+  local vars="DB_URL,DB_USER,DB_PASSWORD,JWT_SECRET,CORS_ORIGINS,MP_ACCESS_TOKEN,MP_WEBHOOK_SECRET,MP_URL_FRONTEND"
   gcloud run services update "${SERVICIO}" \
     --project "${PROYECTO}" --region "${REGION}" \
     --remove-env-vars "${vars}" >/dev/null 2>&1 || true
@@ -64,7 +67,7 @@ gcloud run deploy "${SERVICIO}" \
   --platform managed \
   --allow-unauthenticated \
   --add-cloudsql-instances "${INSTANCIA}" \
-  --set-env-vars "^@^DB_URL=${DB_URL}@DB_USER=opticas@DB_PASSWORD=${DB_PASSWORD}@JWT_SECRET=${JWT_SECRET}@CORS_ORIGINS=https://${PROYECTO}.web.app,http://localhost:5173" \
+  --set-env-vars "^@^DB_URL=${DB_URL}@DB_USER=opticas@DB_PASSWORD=${DB_PASSWORD}@JWT_SECRET=${JWT_SECRET}@CORS_ORIGINS=https://${PROYECTO}.web.app,http://localhost:5173@MP_ACCESS_TOKEN=${MP_ACCESS_TOKEN:-}@MP_WEBHOOK_SECRET=${MP_WEBHOOK_SECRET:-}@MP_URL_FRONTEND=${MP_URL_FRONTEND:-https://${PROYECTO}.web.app}@MP_URL_BACKEND=${MP_URL_BACKEND:-}" \
   --memory 1Gi \
   --cpu 1 \
   --timeout 300 \
