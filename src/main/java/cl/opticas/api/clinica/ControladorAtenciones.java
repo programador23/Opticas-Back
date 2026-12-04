@@ -38,7 +38,21 @@ public class ControladorAtenciones {
         contextoOptica.exigirOperador();
         Long opticaId = contextoOptica.opticaId();
         return servicioAtenciones.registrar(opticaId, profesionalDelUsuario(solicitud),
-                contextoOptica.usuarioId(), solicitud);
+                contextoOptica.usuarioId(), contextoOptica.actual().esTecnologo(), solicitud);
+    }
+
+    /**
+     * Indica si el usuario actual puede crear fichas. El frontend lo usa para
+     * ocultar el boton cuando la optica ya tiene un tecnologo.
+     */
+    @GetMapping("/permiso")
+    public PermisoFicha permiso() {
+        contextoOptica.exigirOperador();
+        return new PermisoFicha(servicioAtenciones.puedeCrearFicha(
+                contextoOptica.opticaId(), contextoOptica.actual().esTecnologo()));
+    }
+
+    public record PermisoFicha(boolean puedeCrear) {
     }
 
     @GetMapping("/{id}")

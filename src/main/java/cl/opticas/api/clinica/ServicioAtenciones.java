@@ -7,6 +7,7 @@ import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.clinica.dto.AtencionDto;
 import cl.opticas.api.clinica.dto.SolicitudAtencion;
 import cl.opticas.api.comun.ApiException;
+import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,18 +20,35 @@ public class ServicioAtenciones {
     private final AtencionClinicaRepositorio atencionRepositorio;
     private final ClienteRepositorio clienteRepositorio;
     private final ProfesionalRepositorio profesionalRepositorio;
+    private final UsuarioRepositorio usuarioRepositorio;
 
     public ServicioAtenciones(AtencionClinicaRepositorio atencionRepositorio,
                               ClienteRepositorio clienteRepositorio,
-                              ProfesionalRepositorio profesionalRepositorio) {
+                              ProfesionalRepositorio profesionalRepositorio,
+                              UsuarioRepositorio usuarioRepositorio) {
         this.atencionRepositorio = atencionRepositorio;
         this.clienteRepositorio = clienteRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
+        this.usuarioRepositorio = usuarioRepositorio;
+    }
+
+    /**
+     * La ficha clinica la registra quien efectua la prestacion (Decreto 41/2012).
+     * Si la optica tiene un tecnologo activo, el admin no puede crearlas: solo
+     * puede hacerlo el profesional. El admin queda habilitado unicamente en las
+     * opticas sin tecnologo, para no bloquear la operacion.
+     */
+    @Transactional(readOnly = true)
+    public boolean puedeCrearFicha(Long opticaId, boolean esTecnologo) {
+        if (esTecnologo) {
+            return true;
+        }
+        return usuarioRepositorio.countByOpticaIdAndRolAndActivoTrue(opticaId, "TECNOLOGO") == 0;
     }
 
     @Transactional
     public AtencionDto registrar(Long opticaId, Long profesionalId, Long usuarioId,
-                                 SolicitudAtencion solicitud) {
+                                 boolean esTecnologo, SolicitudAtencion solicitud) {
         Cliente cliente = clienteRepositorio
                 .findByIdAndOpticaId(solicitud.clienteId(), opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
@@ -39,6 +57,10 @@ public class ServicioAtenciones {
                 .findByIdAndOpticaId(profesionalId, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
 
+        if (!puedeCrearFicha(opticaId, esTecnologo)) {
+            throw ApiException.prohibido(
+                    "La ficha clinica la registra el tecnologo de la optica");
+        }
         if (solicitud.derivado()
                 && (solicitud.motivoDerivacion() == null || solicitud.motivoDerivacion().isBlank())) {
             throw ApiException.solicitudInvalida(
@@ -47,7 +69,6 @@ public class ServicioAtenciones {
         if (solicitud.citaId() != null && atencionRepositorio.existsByCitaId(solicitud.citaId())) {
             throw ApiException.conflicto("Esta cita ya tiene una atencion registrada");
         }
-
         AtencionClinica atencion = new AtencionClinica();
         atencion.setOpticaId(opticaId);
         atencion.setClienteId(cliente.getId());
