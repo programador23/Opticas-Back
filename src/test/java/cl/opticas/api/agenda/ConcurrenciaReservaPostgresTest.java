@@ -115,7 +115,7 @@ class ConcurrenciaReservaPostgresTest {
 
     private String crearOptica(CyclicBarrier inicio, String nombre, String rut) throws Exception {
         inicio.await(10, TimeUnit.SECONDS);
-        var solicitud = new SolicitudOptica(nombre, rut, "TEST", "TEST", null, "Administrador",
+        var solicitud = new SolicitudOptica(nombre, rut, "TEST", "TEST", null, null, "Administrador",
                 UUID.randomUUID() + "@test.invalid", "password123");
         long id = opticas.crear(solicitud).id();
         return opticas.enlace(id).slug();
