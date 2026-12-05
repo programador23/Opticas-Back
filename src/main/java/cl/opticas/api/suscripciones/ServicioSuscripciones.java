@@ -1,6 +1,8 @@
 package cl.opticas.api.suscripciones;
 
 import cl.opticas.api.comun.ApiException;
+import cl.opticas.api.opticas.Optica;
+import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.suscripciones.dto.PlanDto;
 import cl.opticas.api.suscripciones.dto.SuscripcionDto;
 import org.springframework.stereotype.Service;
@@ -20,13 +22,16 @@ public class ServicioSuscripciones {
     private final PlanRepositorio planRepositorio;
     private final SuscripcionRepositorio suscripcionRepositorio;
     private final ServicioPromociones servicioPromociones;
+    private final OpticaRepositorio opticaRepositorio;
 
     public ServicioSuscripciones(PlanRepositorio planRepositorio,
                                  SuscripcionRepositorio suscripcionRepositorio,
-                                 ServicioPromociones servicioPromociones) {
+                                 ServicioPromociones servicioPromociones,
+                                 OpticaRepositorio opticaRepositorio) {
         this.planRepositorio = planRepositorio;
         this.suscripcionRepositorio = suscripcionRepositorio;
         this.servicioPromociones = servicioPromociones;
+        this.opticaRepositorio = opticaRepositorio;
     }
 
     @Transactional(readOnly = true)
@@ -54,7 +59,9 @@ public class ServicioSuscripciones {
         suscripcion.setInicio(hoy);
         suscripcion.setFin(hoy.plusDays(DIAS_PRUEBA));
         suscripcion.setMontoClp(0);
-        return suscripcionRepositorio.save(suscripcion);
+        Suscripcion guardada = suscripcionRepositorio.save(suscripcion);
+        aplicarCupo(opticaId, plan);
+        return guardada;
     }
 
     /** Activa o renueva el cobro de una optica. Solo lo usa el master. */
@@ -119,7 +126,21 @@ public class ServicioSuscripciones {
         nueva.setMontoClp(montoClp);
         nueva.setDescuentoClp(descuentoClp);
         nueva.setPromocionId(promocionId);
-        return suscripcionRepositorio.save(nueva);
+        Suscripcion guardada = suscripcionRepositorio.save(nueva);
+        aplicarCupo(opticaId, plan);
+        return guardada;
+    }
+
+    /**
+     * El tope de usuarios de la optica lo fija el plan contratado. Sin esto,
+     * una optica que paga un plan con usuarios ilimitados seguiria limitada
+     * al valor por defecto de V20 (3).
+     */
+    private void aplicarCupo(Long opticaId, Plan plan) {
+        opticaRepositorio.findById(opticaId).ifPresent(optica -> {
+            optica.setMaxUsuarios(plan.getMaxUsuarios());
+            opticaRepositorio.save(optica);
+        });
     }
 
     @Transactional(readOnly = true)
