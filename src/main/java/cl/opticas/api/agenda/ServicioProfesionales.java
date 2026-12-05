@@ -98,8 +98,8 @@ public class ServicioProfesionales {
      * Elimina un profesional de la agenda. Si tiene historia (citas o fichas
      * clinicas) no se puede borrar sin romper la trazabilidad legal, asi que se
      * desactiva: deja de aparecer en la reserva publica pero conserva su
-     * historial. Si no tiene historia, se borra de verdad junto con sus
-     * horarios (ON DELETE CASCADE).
+     * historial. En ambos casos se eliminan sus horarios: un profesional
+     * inactivo no necesita bloques y, si se reactiva, se configuran de nuevo.
      */
     @Transactional
     public ResultadoEliminacion eliminar(Long opticaId, Long id) {
@@ -109,15 +109,20 @@ public class ServicioProfesionales {
             throw ApiException.conflicto(
                     "Este profesional tiene un usuario asociado. Elimine o reasigne el usuario primero.");
         }
-        if (citas.countByProfesionalId(id) > 0 || atenciones.countByProfesionalId(id) > 0) {
+        boolean conHistoria = citas.countByProfesionalId(id) > 0
+                || atenciones.countByProfesionalId(id) > 0;
+        // Los horarios se borran siempre: no aportan trazabilidad y solo
+        // confundirian si el profesional se reactiva mas adelante.
+        p.getHorarios().clear();
+        if (conHistoria) {
             p.setActivo(false);
             profesionales.saveAndFlush(p);
             return new ResultadoEliminacion(false,
-                    "El profesional tiene historial de citas o fichas. Se desactivo en lugar de eliminarse.");
+                    "El profesional tiene historial de citas o fichas. Se desactivo y se elimino su horario.");
         }
         profesionales.delete(p);
         profesionales.flush();
-        return new ResultadoEliminacion(true, "Profesional eliminado.");
+        return new ResultadoEliminacion(true, "Profesional y horario eliminados.");
     }
 
     public record ResultadoEliminacion(boolean eliminado, String mensaje) {

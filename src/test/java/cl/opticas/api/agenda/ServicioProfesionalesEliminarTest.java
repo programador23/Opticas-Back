@@ -93,6 +93,35 @@ class ServicioProfesionalesEliminarTest {
         verify(profesionales, never()).delete(any(Profesional.class));
     }
 
+    /** Al desactivar tambien se borra el horario: un inactivo no necesita bloques. */
+    @Test
+    void alDesactivarTambienEliminaElHorario() {
+        profesional.getHorarios().add(new Horario(profesional, 1,
+                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
+        profesional.getHorarios().add(new Horario(profesional, 2,
+                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
+        when(citas.countByProfesionalId(PROFESIONAL)).thenReturn(1L);
+        when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
+
+        servicio.eliminar(OPTICA, PROFESIONAL);
+
+        assertTrue(profesional.getHorarios().isEmpty());
+        assertFalse(profesional.isActivo());
+    }
+
+    @Test
+    void alBorrarTambienEliminaElHorario() {
+        profesional.getHorarios().add(new Horario(profesional, 1,
+                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
+        when(citas.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
+        when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
+
+        servicio.eliminar(OPTICA, PROFESIONAL);
+
+        assertTrue(profesional.getHorarios().isEmpty());
+        verify(profesionales).delete(profesional);
+    }
+
     @Test
     void rechazaElBorradoSiTieneUnUsuarioAsociado() {
         Usuario usuario = new Usuario();
