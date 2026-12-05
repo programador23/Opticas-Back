@@ -68,45 +68,34 @@ class ServicioProfesionalesEliminarTest {
         verify(profesionales).delete(profesional);
     }
 
+    /**
+     * Las citas guardan el nombre del profesional como texto, asi que se
+     * desvinculan en vez de bloquear el borrado.
+     */
     @Test
-    void desactivaEnLugarDeBorrarSiTieneCitas() {
+    void borraElProfesionalAunqueTengaCitas() {
         when(citas.countByProfesionalId(PROFESIONAL)).thenReturn(3L);
         when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
 
         var resultado = servicio.eliminar(OPTICA, PROFESIONAL);
 
-        assertFalse(resultado.eliminado());
-        assertFalse(profesional.isActivo());
-        assertTrue(resultado.mensaje().contains("desactivo"));
-        verify(profesionales, never()).delete(any(Profesional.class));
+        assertTrue(resultado.eliminado());
+        verify(citas).desvincularProfesional(PROFESIONAL);
+        verify(profesionales).delete(profesional);
     }
 
+    /** Las fichas clinicas son el registro legal firmado: no se pueden reescribir. */
     @Test
-    void desactivaEnLugarDeBorrarSiTieneFichas() {
+    void rechazaElBorradoSiTieneFichasClinicas() {
         when(citas.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
         when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(2L);
 
-        var resultado = servicio.eliminar(OPTICA, PROFESIONAL);
+        ApiException ex = assertThrows(ApiException.class,
+                () -> servicio.eliminar(OPTICA, PROFESIONAL));
 
-        assertFalse(resultado.eliminado());
-        assertFalse(profesional.isActivo());
+        assertEquals(409, ex.getEstado().value());
+        assertTrue(ex.getMessage().contains("fichas clinicas"));
         verify(profesionales, never()).delete(any(Profesional.class));
-    }
-
-    /** Al desactivar tambien se borra el horario: un inactivo no necesita bloques. */
-    @Test
-    void alDesactivarTambienEliminaElHorario() {
-        profesional.getHorarios().add(new Horario(profesional, 1,
-                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
-        profesional.getHorarios().add(new Horario(profesional, 2,
-                java.time.LocalTime.of(9, 0), java.time.LocalTime.of(18, 0)));
-        when(citas.countByProfesionalId(PROFESIONAL)).thenReturn(1L);
-        when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(0L);
-
-        servicio.eliminar(OPTICA, PROFESIONAL);
-
-        assertTrue(profesional.getHorarios().isEmpty());
-        assertFalse(profesional.isActivo());
     }
 
     @Test

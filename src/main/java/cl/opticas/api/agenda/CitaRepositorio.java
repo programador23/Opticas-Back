@@ -33,6 +33,15 @@ public interface CitaRepositorio extends JpaRepository<Cita, Long> {
     int asociarHistoricas(@Param("opticaId") Long opticaId, @Param("profesionalId") Long profesionalId,
                           @Param("nombre") String nombre);
 
+    /**
+     * Desvincula las citas de un profesional que se va a eliminar. La cita
+     * conserva profesional_nombre como texto, asi que la trazabilidad no se
+     * pierde: solo deja de apuntar a una fila que ya no existe.
+     */
+    @Modifying
+    @Query("UPDATE Cita c SET c.profesionalId = NULL WHERE c.profesionalId = :profesionalId")
+    int desvincularProfesional(@Param("profesionalId") Long profesionalId);
+
     @Query("""
             SELECT c FROM Cita c
             WHERE c.opticaId = :opticaId AND c.inicio >= :desde AND c.inicio < :hasta

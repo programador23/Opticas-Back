@@ -95,11 +95,12 @@ public class ServicioProfesionales {
     }
 
     /**
-     * Elimina un profesional de la agenda. Si tiene historia (citas o fichas
-     * clinicas) no se puede borrar sin romper la trazabilidad legal, asi que se
-     * desactiva: deja de aparecer en la reserva publica pero conserva su
-     * historial. En ambos casos se eliminan sus horarios: un profesional
-     * inactivo no necesita bloques y, si se reactiva, se configuran de nuevo.
+     * Elimina un profesional de la agenda junto con su horario.
+     *
+     * Las citas conservan el nombre del profesional como texto, asi que se
+     * desvinculan en vez de bloquear el borrado: la trazabilidad no se pierde.
+     * Las fichas clinicas si bloquean, porque son el registro legal firmado
+     * (Decreto 41/2012) y no se pueden reescribir.
      */
     @Transactional
     public ResultadoEliminacion eliminar(Long opticaId, Long id) {
@@ -109,17 +110,13 @@ public class ServicioProfesionales {
             throw ApiException.conflicto(
                     "Este profesional tiene un usuario asociado. Elimine o reasigne el usuario primero.");
         }
-        boolean conHistoria = citas.countByProfesionalId(id) > 0
-                || atenciones.countByProfesionalId(id) > 0;
-        // Los horarios se borran siempre: no aportan trazabilidad y solo
-        // confundirian si el profesional se reactiva mas adelante.
-        p.getHorarios().clear();
-        if (conHistoria) {
-            p.setActivo(false);
-            profesionales.saveAndFlush(p);
-            return new ResultadoEliminacion(false,
-                    "El profesional tiene historial de citas o fichas. Se desactivo y se elimino su horario.");
+        if (atenciones.countByProfesionalId(id) > 0) {
+            throw ApiException.conflicto(
+                    "Este profesional tiene fichas clinicas firmadas y no se puede eliminar. "
+                            + "Desactívelo en lugar de borrarlo.");
         }
+        citas.desvincularProfesional(id);
+        p.getHorarios().clear();
         profesionales.delete(p);
         profesionales.flush();
         return new ResultadoEliminacion(true, "Profesional y horario eliminados.");
