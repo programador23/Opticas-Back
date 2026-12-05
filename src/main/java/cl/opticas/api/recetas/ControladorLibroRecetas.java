@@ -76,7 +76,8 @@ public class ControladorLibroRecetas {
 
     /**
      * Emite una receta con folio. El tecnologo solo puede emitir a su propio
-     * nombre; el admin y el master indican el profesional en el cuerpo.
+     * nombre. El admin usa su profesional si lo tiene (optica atendida por una
+     * sola persona); si no, indica el profesional en el cuerpo.
      */
     @PostMapping
     public RecetaDto emitir(@Valid @RequestBody SolicitudReceta solicitud) {
@@ -84,6 +85,10 @@ public class ControladorLibroRecetas {
         Long opticaId = contextoOptica.opticaId();
         if (contextoOptica.actual().esTecnologo()) {
             return servicioRecetas.emitir(opticaId, contextoOptica.profesionalId(), solicitud);
+        }
+        Long propio = contextoOptica.actual().getProfesionalId();
+        if (propio != null) {
+            return servicioRecetas.emitir(opticaId, propio, solicitud);
         }
         Long profesionalId = solicitud.profesionalId();
         if (profesionalId == null) {

@@ -52,4 +52,7 @@ public interface CitaRepositorio extends JpaRepository<Cita, Long> {
                                       @Param("desde") LocalDateTime desde,
                                       @Param("hasta") LocalDateTime hasta,
                                       @Param("profesional") String profesional);
+
+    /** Citas historicas del profesional, para decidir si se puede borrar. */
+    long countByProfesionalId(Long profesionalId);
 }

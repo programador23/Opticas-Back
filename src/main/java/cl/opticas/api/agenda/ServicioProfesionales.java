@@ -2,9 +2,11 @@ package cl.opticas.api.agenda;
 
 import cl.opticas.api.agenda.dto.ProfesionalDto;
 import cl.opticas.api.agenda.dto.SolicitudProfesional;
+import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
+import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,11 +23,17 @@ public class ServicioProfesionales {
     private final ProfesionalRepositorio profesionales;
     private final CitaRepositorio citas;
     private final OpticaRepositorio opticas;
+    private final UsuarioRepositorio usuarios;
+    private final AtencionClinicaRepositorio atenciones;
 
-    public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas, OpticaRepositorio opticas) {
+    public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas,
+                                 OpticaRepositorio opticas, UsuarioRepositorio usuarios,
+                                 AtencionClinicaRepositorio atenciones) {
         this.profesionales = profesionales;
         this.citas = citas;
         this.opticas = opticas;
+        this.usuarios = usuarios;
+        this.atenciones = atenciones;
     }
 
     // Toda escritura de agenda del tenant adquiere primero este mismo bloqueo.
@@ -84,6 +92,35 @@ public class ServicioProfesionales {
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
         if (activo && !p.isActivo()) throw ApiException.noEncontrado("Profesional no encontrado");
         return p;
+    }
+
+    /**
+     * Elimina un profesional de la agenda. Si tiene historia (citas o fichas
+     * clinicas) no se puede borrar sin romper la trazabilidad legal, asi que se
+     * desactiva: deja de aparecer en la reserva publica pero conserva su
+     * historial. Si no tiene historia, se borra de verdad junto con sus
+     * horarios (ON DELETE CASCADE).
+     */
+    @Transactional
+    public ResultadoEliminacion eliminar(Long opticaId, Long id) {
+        bloquear(opticaId, false);
+        Profesional p = obtener(opticaId, id, false);
+        if (usuarios.findByProfesionalId(id).isPresent()) {
+            throw ApiException.conflicto(
+                    "Este profesional tiene un usuario asociado. Elimine o reasigne el usuario primero.");
+        }
+        if (citas.countByProfesionalId(id) > 0 || atenciones.countByProfesionalId(id) > 0) {
+            p.setActivo(false);
+            profesionales.saveAndFlush(p);
+            return new ResultadoEliminacion(false,
+                    "El profesional tiene historial de citas o fichas. Se desactivo en lugar de eliminarse.");
+        }
+        profesionales.delete(p);
+        profesionales.flush();
+        return new ResultadoEliminacion(true, "Profesional eliminado.");
+    }
+
+    public record ResultadoEliminacion(boolean eliminado, String mensaje) {
     }
 
     @Transactional(readOnly = true)

@@ -86,12 +86,17 @@ public class ControladorAtenciones {
     }
 
     /**
-     * El tecnologo siempre firma con su propio profesional; el admin y el master
-     * indican cual en el cuerpo.
+     * El tecnologo siempre firma con su propio profesional. El admin usa el
+     * suyo si lo tiene (optica atendida por una sola persona); si no, indica
+     * cual en el cuerpo. El master no entra: no tiene rol clinico.
      */
     private Long profesionalDelUsuario(SolicitudAtencion solicitud) {
         if (contextoOptica.actual().esTecnologo()) {
             return contextoOptica.profesionalId();
+        }
+        Long propio = contextoOptica.actual().getProfesionalId();
+        if (propio != null) {
+            return propio;
         }
         if (solicitud.profesionalId() == null) {
             throw ApiException.solicitudInvalida("Debe indicar el profesional que atiende");

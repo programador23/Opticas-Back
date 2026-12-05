@@ -160,4 +160,41 @@ class ServicioUsuariosTecnologoTest {
         assertEquals("Ana Maria", actualizado.nombre());
         assertEquals(5L, actualizado.profesionalId());
     }
+
+    /**
+     * Optica atendida por una sola persona: el dueno administra y atiende. La
+     * ficha debe quedar firmada por quien efectuo la prestacion (Decreto
+     * 41/2012), asi que el admin tambien puede tener profesional propio.
+     */
+    @Test
+    void unAdminPuedeTenerProfesionalPropio() {
+        UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
+                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L));
+
+        assertEquals("ADMIN_OPTICA", creado.rol());
+        assertEquals(5L, creado.profesionalId());
+        assertEquals("Ana Tecnologa", creado.profesionalNombre());
+    }
+
+    @Test
+    void unAdminSinProfesionalSoloAdministra() {
+        UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
+                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", null));
+
+        assertEquals("ADMIN_OPTICA", creado.rol());
+        assertNull(creado.profesionalId());
+    }
+
+    @Test
+    void unAdminNoPuedeTomarUnProfesionalYaOcupado() {
+        Usuario otro = new Usuario();
+        otro.setId(77L);
+        otro.setEmail("ana@optica.cl");
+        when(usuarioRepositorio.findByProfesionalId(5L)).thenReturn(Optional.of(otro));
+
+        ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
+                new SolicitudUsuario("Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L)));
+
+        assertEquals(409, ex.getEstado().value());
+    }
 }

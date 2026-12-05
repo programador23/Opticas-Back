@@ -69,15 +69,20 @@ public class ControladorAgenda {
 
     /**
      * El tecnologo solo ve su propia agenda: se ignora el filtro que envie el
-     * cliente y se usa el profesional del token. El admin y el master pueden
-     * filtrar por cualquier profesional.
+     * cliente y se usa el profesional del token. El admin con profesional
+     * propio (optica atendida por una sola persona) tambien ve solo la suya.
+     * El resto de los admin y el master pueden filtrar por cualquier profesional.
      */
     private String profesionalDelUsuario(String filtroSolicitado) {
-        if (!contextoOptica.actual().esTecnologo()) {
-            return filtroSolicitado;
+        if (contextoOptica.actual().esTecnologo()) {
+            return servicioAgenda.nombreProfesional(contextoOptica.opticaId(),
+                    contextoOptica.profesionalId());
         }
-        return servicioAgenda.nombreProfesional(contextoOptica.opticaId(),
-                contextoOptica.profesionalId());
+        Long propio = contextoOptica.actual().getProfesionalId();
+        if (propio != null) {
+            return servicioAgenda.nombreProfesional(contextoOptica.opticaId(), propio);
+        }
+        return filtroSolicitado;
     }
 
     public record CambioEstadoCita(EstadoCita estado) {

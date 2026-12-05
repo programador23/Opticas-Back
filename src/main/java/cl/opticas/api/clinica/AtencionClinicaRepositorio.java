@@ -18,6 +18,9 @@ public interface AtencionClinicaRepositorio extends JpaRepository<AtencionClinic
 
     boolean existsByCitaId(Long citaId);
 
+    /** Fichas clinicas del profesional, para decidir si se puede borrar. */
+    long countByProfesionalId(Long profesionalId);
+
     /**
      * Hash anclado en auditoria para una atencion. Es la evidencia
      * independiente: si la fila original se altera, este valor no cambia.

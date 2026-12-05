@@ -92,17 +92,22 @@ public class ServicioUsuarios {
     }
 
     /**
-     * Un TECNOLOGO debe apuntar a un profesional activo de la misma optica y
-     * sin otro usuario asociado. Los demas roles no llevan profesional.
+     * Un TECNOLOGO o un ADMIN_OPTICA pueden ser profesionales de agenda. Es el
+     * caso de la optica atendida por una sola persona: el dueno administra y
+     * atiende, y la ficha debe quedar firmada por quien efectuo la prestacion
+     * (Decreto 41/2012). Los demas roles no llevan profesional.
      */
     private Long validarProfesional(Long opticaId, String rol, Long profesionalId,
                                     Long usuarioId) {
-        if (!"TECNOLOGO".equals(rol)) {
+        if (!"TECNOLOGO".equals(rol) && !"ADMIN_OPTICA".equals(rol)) {
             return null;
         }
         if (profesionalId == null) {
-            throw ApiException.solicitudInvalida(
-                    "Debe indicar el profesional asociado al tecnologo");
+            if ("TECNOLOGO".equals(rol)) {
+                throw ApiException.solicitudInvalida(
+                        "Debe indicar el profesional asociado al tecnologo");
+            }
+            return null;
         }
         Profesional profesional = profesionalRepositorio
                 .findByIdAndOpticaId(profesionalId, opticaId)

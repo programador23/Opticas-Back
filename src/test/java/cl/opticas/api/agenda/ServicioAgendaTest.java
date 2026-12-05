@@ -32,7 +32,9 @@ class ServicioAgendaTest {
     private final OpticaRepositorio opticas = mock(OpticaRepositorio.class);
     private final ClienteRepositorio clientes = mock(ClienteRepositorio.class);
     private final RecetaRepositorio recetas = mock(RecetaRepositorio.class);
-    private final ServicioProfesionales profesionales = new ServicioProfesionales(repositorio, citas, opticas);
+    private final ServicioProfesionales profesionales = new ServicioProfesionales(repositorio, citas, opticas,
+            mock(cl.opticas.api.usuarios.UsuarioRepositorio.class),
+            mock(cl.opticas.api.clinica.AtencionClinicaRepositorio.class));
     private final ServicioAgenda agenda = new ServicioAgenda(citas, profesionales, clientes, recetas);
     private final LocalDate fecha = LocalDate.now(ServicioProfesionales.ZONA).plusWeeks(2)
             .with(TemporalAdjusters.nextOrSame(DayOfWeek.MONDAY));

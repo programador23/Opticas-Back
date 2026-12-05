@@ -51,6 +51,16 @@ public class ControladorProfesionales {
         contexto.exigirAdmin();
         return servicio.guardar(contexto.opticaId(), id, solicitud);
     }
+
+    /**
+     * Elimina un profesional de la agenda. Si tiene historia se desactiva en
+     * lugar de borrarse, para no romper la trazabilidad de citas y fichas.
+     */
+    @DeleteMapping("/profesionales/{id}")
+    public ServicioProfesionales.ResultadoEliminacion eliminar(@PathVariable Long id) {
+        contexto.exigirAdmin();
+        return servicio.eliminar(contexto.opticaId(), id);
+    }
     @GetMapping("/disponibilidad")
     public List<String> disponibilidad(@RequestParam Long profesionalId,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
