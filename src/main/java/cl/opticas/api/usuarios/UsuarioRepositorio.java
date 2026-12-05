@@ -22,6 +22,9 @@ public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
 
     long countByOpticaIdAndRolAndActivoTrue(Long opticaId, String rol);
 
+    /** Usuarios activos de la optica, para validar el tope del plan. */
+    long countByOpticaIdAndActivoTrue(Long opticaId);
+
     /**
      * Cuenta los registros historicos que referencian al usuario. Un usuario con
      * historial no se puede borrar sin romper la trazabilidad del libro MINSAL,

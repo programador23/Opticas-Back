@@ -56,6 +56,7 @@ public class ServicioUsuarios {
         if (usuarioRepositorio.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
         }
+        exigirCupo(optica);
         Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
                 solicitud.profesionalId(), null);
 
@@ -79,6 +80,12 @@ public class ServicioUsuarios {
             usuarioRepositorio.findByEmailIgnoreCase(email).ifPresent(existente -> {
                 throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
             });
+        }
+        // Reactivar un usuario consume cupo igual que crearlo.
+        if (solicitud.activo() && !usuario.isActivo()) {
+            Optica optica = opticaRepositorio.findById(opticaId)
+                    .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+            exigirCupo(optica);
         }
         Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
                 solicitud.profesionalId(), id);
@@ -168,5 +175,35 @@ public class ServicioUsuarios {
     private Usuario buscarEntidad(Long id, Long opticaId) {
         return usuarioRepositorio.findByIdAndOpticaId(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Usuario no encontrado"));
+    }
+
+    /**
+     * Verifica que la optica tenga cupo para un usuario activo mas. El tope lo
+     * fija el plan contratado; nulo significa ilimitado.
+     */
+    private void exigirCupo(Optica optica) {
+        Integer tope = optica.getMaxUsuarios();
+        if (tope == null) {
+            return;
+        }
+        long activos = usuarioRepositorio.countByOpticaIdAndActivoTrue(optica.getId());
+        if (activos >= tope) {
+            throw ApiException.conflicto(
+                    "La optica alcanzo el limite de " + tope + " usuarios activos de su plan. "
+                            + "Desactive un usuario o cambie de plan para agregar otro.");
+        }
+    }
+
+    /** Estado del cupo de usuarios, para que el frontend muestre el contador. */
+    @Transactional(readOnly = true)
+    public LimiteUsuarios limite(Long opticaId) {
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        long activos = usuarioRepositorio.countByOpticaIdAndActivoTrue(opticaId);
+        Integer tope = optica.getMaxUsuarios();
+        return new LimiteUsuarios((int) activos, tope, tope == null || activos < tope);
+    }
+
+    public record LimiteUsuarios(int usados, Integer maximo, boolean puedeAgregar) {
     }
 }
