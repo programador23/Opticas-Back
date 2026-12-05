@@ -27,7 +27,10 @@ spring:
           time_zone: America/Santiago
   flyway:
     enabled: true
-    baseline-on-migrate: true
+    # Solo en desarrollo: si la base ya tiene tablas sin historial de Flyway,
+    # se marca como version base y se saltan las migraciones anteriores. En
+    # produccion eso dejaria el esquema sin las tablas de V1..V21.
+    baseline-on-migrate: ${FLYWAY_BASELINE_ON_MIGRATE:true}
   jackson:
     default-property-inclusion: non_null
     serialization:
