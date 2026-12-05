@@ -1,5 +1,6 @@
 package cl.opticas.api.agenda;
 
+import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
@@ -14,9 +15,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * Borrar el horario de un profesional sin eliminarlo. El profesional conserva
- * sus citas y fichas; solo deja de ofrecer horas hasta que se le configure un
- * horario nuevo.
+ * Borrar un profesional desde "Profesionales y horarios". Se borra completo
+ * cuando es seguro; si tiene fichas clinicas o un usuario asociado se conserva
+ * y solo se le quita el horario.
  */
 class ServicioProfesionalesHorarioTest {
 
@@ -24,6 +25,8 @@ class ServicioProfesionalesHorarioTest {
     private static final Long PROFESIONAL = 5L;
 
     private ProfesionalRepositorio profesionales;
+    private CitaRepositorio citas;
+    private AtencionClinicaRepositorio atenciones;
     private ServicioProfesionales servicio;
 
     private Profesional profesional;
@@ -31,13 +34,15 @@ class ServicioProfesionalesHorarioTest {
     @BeforeEach
     void preparar() {
         profesionales = mock(ProfesionalRepositorio.class);
+        citas = mock(CitaRepositorio.class);
+        atenciones = mock(AtencionClinicaRepositorio.class);
         OpticaRepositorio opticas = mock(OpticaRepositorio.class);
 
         Optica optica = new Optica();
         optica.setId(OPTICA);
         when(opticas.bloquear(OPTICA)).thenReturn(Optional.of(optica));
 
-        servicio = new ServicioProfesionales(profesionales, mock(CitaRepositorio.class), opticas);
+        servicio = new ServicioProfesionales(profesionales, citas, opticas, atenciones);
 
         profesional = new Profesional();
         profesional.setId(PROFESIONAL);
@@ -48,38 +53,68 @@ class ServicioProfesionalesHorarioTest {
                 .thenReturn(Optional.of(profesional));
     }
 
+    private void conHorario(int bloques) {
+        for (int dia = 1; dia <= bloques; dia++) {
+            profesional.getHorarios().add(new Horario(profesional, dia,
+                    LocalTime.of(9, 0), LocalTime.of(18, 0)));
+        }
+    }
+
     @Test
-    void borraLosBloquesDelHorario() {
-        profesional.getHorarios().add(new Horario(profesional, 1,
-                LocalTime.of(9, 0), LocalTime.of(18, 0)));
-        profesional.getHorarios().add(new Horario(profesional, 2,
-                LocalTime.of(9, 0), LocalTime.of(18, 0)));
+    void borraElProfesionalExternoCompleto() {
+        conHorario(2);
 
         var resultado = servicio.limpiarHorario(OPTICA, PROFESIONAL);
 
         assertTrue(resultado.eliminado());
-        assertTrue(profesional.getHorarios().isEmpty());
-        assertTrue(resultado.mensaje().contains("2 bloques"));
+        assertTrue(resultado.mensaje().contains("Profesional eliminado"));
+        verify(profesionales).delete(profesional);
+        verify(citas).desvincularProfesional(PROFESIONAL);
     }
 
     @Test
-    void conservaElProfesionalDespuesDeBorrarElHorario() {
-        profesional.getHorarios().add(new Horario(profesional, 1,
-                LocalTime.of(9, 0), LocalTime.of(18, 0)));
+    void borraElProfesionalExternoAunqueNoTengaHorario() {
+        var resultado = servicio.limpiarHorario(OPTICA, PROFESIONAL);
 
-        servicio.limpiarHorario(OPTICA, PROFESIONAL);
+        assertTrue(resultado.eliminado());
+        verify(profesionales).delete(profesional);
+    }
 
-        assertTrue(profesional.isActivo());
+    @Test
+    void conservaElProfesionalConFichasClinicasYSoloBorraElHorario() {
+        conHorario(2);
+        when(atenciones.countByProfesionalId(PROFESIONAL)).thenReturn(3L);
+
+        var resultado = servicio.limpiarHorario(OPTICA, PROFESIONAL);
+
+        assertTrue(resultado.eliminado());
+        assertTrue(resultado.mensaje().contains("fichas clinicas"));
+        assertTrue(profesional.getHorarios().isEmpty());
         verify(profesionales, never()).delete(any(Profesional.class));
         verify(profesionales).saveAndFlush(profesional);
     }
 
     @Test
-    void avisaCuandoNoHayHorarioConfigurado() {
+    void conservaElProfesionalConUsuarioAsociadoYSoloBorraElHorario() {
+        conHorario(1);
+        profesional.setUsuarioId(14L);
+
+        var resultado = servicio.limpiarHorario(OPTICA, PROFESIONAL);
+
+        assertTrue(resultado.eliminado());
+        assertTrue(resultado.mensaje().contains("usuario con acceso al sistema"));
+        assertTrue(profesional.getHorarios().isEmpty());
+        verify(profesionales, never()).delete(any(Profesional.class));
+    }
+
+    @Test
+    void avisaCuandoNoHayNadaQueBorrar() {
+        profesional.setUsuarioId(14L);
+
         var resultado = servicio.limpiarHorario(OPTICA, PROFESIONAL);
 
         assertFalse(resultado.eliminado());
-        assertTrue(resultado.mensaje().contains("no tiene horario"));
+        assertTrue(resultado.mensaje().contains("borre o desvincule"));
         verify(profesionales, never()).saveAndFlush(any(Profesional.class));
     }
 
