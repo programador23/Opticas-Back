@@ -1,6 +1,7 @@
 package cl.opticas.api.auth;
 
 import cl.opticas.api.auditoria.ServicioAuditoria;
+import cl.opticas.api.comun.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -19,27 +20,50 @@ public class ControladorAutenticacion {
     private final ServicioAutenticacion servicioAutenticacion;
     private final ContextoOptica contextoOptica;
     private final ServicioAuditoria servicioAuditoria;
+    private final LimitadorIntentosLogin limitador;
 
     public ControladorAutenticacion(ServicioAutenticacion servicioAutenticacion,
                                     ContextoOptica contextoOptica,
-                                    ServicioAuditoria servicioAuditoria) {
+                                    ServicioAuditoria servicioAuditoria,
+                                    LimitadorIntentosLogin limitador) {
         this.servicioAutenticacion = servicioAutenticacion;
         this.contextoOptica = contextoOptica;
         this.servicioAuditoria = servicioAuditoria;
+        this.limitador = limitador;
     }
 
     @PostMapping("/login")
     public ServicioAutenticacion.RespuestaLogin login(@Valid @RequestBody SolicitudLogin solicitud,
-                                                      HttpServletRequest request) {
+                                                      HttpServletRequest peticion) {
+        String ip = ipCliente(peticion);
+        limitador.exigirNoBloqueado(solicitud.email(), ip);
         try {
             ServicioAutenticacion.RespuestaLogin respuesta = servicioAutenticacion.login(
                     new ServicioAutenticacion.SolicitudLogin(solicitud.email(), solicitud.password()));
-            servicioAuditoria.registrarLogin(solicitud.email(), true, respuesta.sesion(), request);
+            limitador.registrarExito(solicitud.email());
+            servicioAuditoria.registrarLogin(solicitud.email(), true, respuesta.sesion(), peticion);
             return respuesta;
-        } catch (RuntimeException ex) {
-            servicioAuditoria.registrarLogin(solicitud.email(), false, request);
+        } catch (ApiException ex) {
+            // Solo los fallos de credenciales cuentan: una optica deshabilitada
+            // o una suscripcion vencida no deben bloquear la cuenta.
+            if (ex.getEstado().value() == 400) {
+                limitador.registrarFallo(solicitud.email(), ip);
+            }
+            servicioAuditoria.registrarLogin(solicitud.email(), false, peticion);
             throw ex;
         }
+    }
+
+    /**
+     * IP del cliente. Detras de un proxy (Cloud Run, Firebase Hosting) la IP
+     * real viene en X-Forwarded-For; se toma la primera de la lista.
+     */
+    private static String ipCliente(HttpServletRequest peticion) {
+        String reenviada = peticion.getHeader("X-Forwarded-For");
+        if (reenviada != null && !reenviada.isBlank()) {
+            return reenviada.split(",")[0].trim();
+        }
+        return peticion.getRemoteAddr();
     }
 
     @GetMapping("/sesion")

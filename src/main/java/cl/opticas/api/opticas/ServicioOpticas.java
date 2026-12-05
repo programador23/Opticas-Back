@@ -7,6 +7,8 @@ import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.OpticaDto;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
+import cl.opticas.api.suscripciones.ServicioSuscripciones;
+import cl.opticas.api.suscripciones.dto.SuscripcionDto;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,31 +16,39 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ServicioOpticas {
 
     private static final String COLOR_MARCA_POR_DEFECTO = "#254EEB";
 
+    /** Plan con el que arranca la prueba gratuita de una optica nueva. */
+    private static final String PLAN_POR_DEFECTO = "BASICO";
+
     private final OpticaRepositorio opticaRepositorio;
     private final UsuarioRepositorio usuarioRepositorio;
     private final CorrelativoRepositorio correlativoRepositorio;
+    private final ServicioSuscripciones servicioSuscripciones;
     private final PasswordEncoder passwordEncoder;
 
     public ServicioOpticas(OpticaRepositorio opticaRepositorio,
                            UsuarioRepositorio usuarioRepositorio,
                            CorrelativoRepositorio correlativoRepositorio,
+                           ServicioSuscripciones servicioSuscripciones,
                            PasswordEncoder passwordEncoder) {
         this.opticaRepositorio = opticaRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
         this.correlativoRepositorio = correlativoRepositorio;
+        this.servicioSuscripciones = servicioSuscripciones;
         this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
     public List<OpticaDto> listar() {
+        Map<Long, SuscripcionDto> suscripciones = servicioSuscripciones.vigentesPorOptica();
         return opticaRepositorio.findAllByOrderByNombreAsc().stream()
-                .map(this::mapear)
+                .map(optica -> mapear(optica, suscripciones.get(optica.getId())))
                 .toList();
     }
 
@@ -76,6 +86,9 @@ public class ServicioOpticas {
         // Toda optica nueva necesita sus secuencias de folios y ordenes.
         correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.FOLIO_LIBRO.name());
         correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.NUMERO_ORDEN.name());
+
+        // Arranca con el periodo de prueba gratuito.
+        servicioSuscripciones.iniciarPrueba(guardada.getId(), PLAN_POR_DEFECTO);
 
         return mapear(guardada);
     }
@@ -123,7 +136,11 @@ public class ServicioOpticas {
     public record EnlaceAgenda(String slug) {}
 
     private OpticaDto mapear(Optica optica) {
-        return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()));
+        return mapear(optica, null);
+    }
+
+    private OpticaDto mapear(Optica optica, SuscripcionDto suscripcion) {
+        return OpticaDto.de(optica, Rut.formatear(optica.getRutEmpresa()), suscripcion);
     }
 
     private String validarRut(String rut) {
