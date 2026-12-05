@@ -36,7 +36,7 @@ public class ControladorAtenciones {
     @PostMapping
     @Auditado(recurso = "atenciones", accion = "CREAR")
     public AtencionDto registrar(@Valid @RequestBody SolicitudAtencion solicitud) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirClinico();
         Long opticaId = contextoOptica.opticaId();
         return servicioAtenciones.registrar(opticaId, profesionalDelUsuario(solicitud),
                 contextoOptica.usuarioId(), contextoOptica.actual().esTecnologo(), solicitud);
@@ -48,7 +48,7 @@ public class ControladorAtenciones {
      */
     @GetMapping("/permiso")
     public PermisoFicha permiso() {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirClinico();
         return new PermisoFicha(servicioAtenciones.puedeCrearFicha(
                 contextoOptica.opticaId(), contextoOptica.actual().esTecnologo()));
     }
@@ -59,24 +59,30 @@ public class ControladorAtenciones {
     @GetMapping("/{id}")
     @Auditado(recurso = "atenciones", accion = "LEER")
     public AtencionDto obtener(@PathVariable Long id) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirClinico();
         return servicioAtenciones.obtener(id, contextoOptica.opticaId());
     }
 
     @GetMapping("/cliente/{clienteId}")
     @Auditado(recurso = "atenciones", accion = "LEER")
     public List<AtencionDto> historialCliente(@PathVariable Long clienteId) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirClinico();
         return servicioAtenciones.historialCliente(clienteId, contextoOptica.opticaId());
     }
 
-    /** El tecnologo solo ve sus propias atenciones. */
+    /**
+     * El tecnologo solo ve sus propias atenciones. El admin ve las de toda la
+     * optica. El master no entra: no tiene rol clinico.
+     */
     @GetMapping("/mias")
     @Auditado(recurso = "atenciones", accion = "LEER")
     public List<AtencionDto> mias(@RequestParam(required = false) String texto) {
-        contextoOptica.exigirOperador();
-        return servicioAtenciones.historialProfesional(contextoOptica.profesionalId(),
-                contextoOptica.opticaId(), texto);
+        contextoOptica.exigirClinico();
+        if (contextoOptica.actual().esTecnologo()) {
+            return servicioAtenciones.historialProfesional(contextoOptica.profesionalId(),
+                    contextoOptica.opticaId(), texto);
+        }
+        return servicioAtenciones.historialOptica(contextoOptica.opticaId(), texto);
     }
 
     /**

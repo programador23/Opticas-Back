@@ -52,6 +52,21 @@ public class ContextoOptica {
     }
 
     /**
+     * Acceso al contenido clinico. El master queda fuera a proposito: es
+     * administrador de plataforma, no profesional de la salud, y la ficha
+     * clinica es reservada (Ley 20.584 art. 13). Tampoco tiene base de
+     * licitud para tratar datos sensibles de salud (Ley 21.719 art. 2 y
+     * 14 quater sobre minimizacion).
+     */
+    public void exigirClinico() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esTecnologo()) {
+            throw ApiException.prohibido(
+                    "La ficha clinica solo la consulta el personal que atiende al paciente");
+        }
+    }
+
+    /**
      * Id del profesional de agenda del tecnologo autenticado. Es la unica
      * fuente valida para filtrar sus citas: nunca se acepta desde el cliente.
      */

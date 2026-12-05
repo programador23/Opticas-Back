@@ -48,4 +48,21 @@ public interface AtencionClinicaRepositorio extends JpaRepository<AtencionClinic
                                                @Param("profesionalId") Long profesionalId,
                                                @Param("texto") String texto,
                                                @Param("patron") String patron);
+
+    /**
+     * Todas las atenciones de la optica. La usa el master, que no tiene un
+     * profesional asociado y necesita ver la pantalla del tecnologo completa.
+     */
+    @Query("""
+            SELECT a FROM AtencionClinica a
+            WHERE a.opticaId = :opticaId
+              AND (:texto IS NULL OR a.clienteId IN (
+                    SELECT c.id FROM Cliente c
+                    WHERE c.opticaId = :opticaId
+                      AND (LOWER(c.nombreCompleto) LIKE :patron OR c.rut LIKE :patron)))
+            ORDER BY a.fechaHora DESC
+            """)
+    List<AtencionClinica> buscarDeLaOptica(@Param("opticaId") Long opticaId,
+                                           @Param("texto") String texto,
+                                           @Param("patron") String patron);
 }

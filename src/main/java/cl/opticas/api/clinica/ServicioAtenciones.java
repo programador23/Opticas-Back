@@ -173,6 +173,23 @@ public class ServicioAtenciones {
                 .toList();
     }
 
+    /**
+     * Atenciones de toda la optica. La usa el master, que no tiene un
+     * profesional asociado y necesita ver la pantalla del tecnologo completa.
+     */
+    @Transactional(readOnly = true)
+    public List<AtencionDto> historialOptica(Long opticaId, String texto) {
+        String limpio = texto == null || texto.isBlank() ? null : texto.trim();
+        String patron = limpio == null ? null : "%" + limpio.toLowerCase() + "%";
+
+        return atencionRepositorio
+                .buscarDeLaOptica(opticaId, limpio, patron)
+                .stream()
+                .map(atencion -> mapear(atencion, clienteDe(atencion, opticaId),
+                        profesionalDe(atencion, opticaId)))
+                .toList();
+    }
+
     private Cliente clienteDe(AtencionClinica atencion, Long opticaId) {
         return clienteRepositorio.findByIdAndOpticaId(atencion.getClienteId(), opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado"));
