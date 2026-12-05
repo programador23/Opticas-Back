@@ -38,10 +38,6 @@ public class Usuario {
     @Column(nullable = false, length = 30)
     private String rol;
 
-    /** Profesional de agenda asociado. Solo aplica al rol TECNOLOGO. */
-    @Column(name = "profesional_id")
-    private Long profesionalId;
-
     @Column(nullable = false)
     private boolean activo = true;
 
@@ -94,14 +90,6 @@ public class Usuario {
 
     public void setRol(String rol) {
         this.rol = rol;
-    }
-
-    public Long getProfesionalId() {
-        return profesionalId;
-    }
-
-    public void setProfesionalId(Long profesionalId) {
-        this.profesionalId = profesionalId;
     }
 
     public boolean isActivo() {

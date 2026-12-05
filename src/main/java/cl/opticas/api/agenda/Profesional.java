@@ -17,6 +17,12 @@ public class Profesional {
     private int duracionMinutos;
     @Column(nullable = false)
     private boolean activo;
+    /**
+     * Usuario que atiende con este profesional. Nulo cuando el profesional es
+     * externo: atiende pacientes pero no ingresa al sistema.
+     */
+    @Column(name = "usuario_id")
+    private Long usuarioId;
     @OneToMany(mappedBy = "profesional", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("diaSemana ASC, inicio ASC")
     private List<Horario> horarios = new ArrayList<>();
@@ -31,5 +37,7 @@ public class Profesional {
     public void setDuracionMinutos(int duracionMinutos) { this.duracionMinutos = duracionMinutos; }
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
     public List<Horario> getHorarios() { return horarios; }
 }

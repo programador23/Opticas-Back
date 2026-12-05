@@ -35,7 +35,7 @@ class ReporteMensualTest {
     private final OpticaRepositorio opticas = mock(OpticaRepositorio.class);
     private final ServicioReportes servicio = new ServicioReportes(ordenes, mock(ClienteRepositorio.class));
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ControladorReportes(
-            servicio, new ExportadorReporteMargenes(), opticas, new ContextoOptica()))
+            servicio, new ExportadorReporteMargenes(), opticas, new ContextoOptica(mock(cl.opticas.api.agenda.ProfesionalRepositorio.class))))
             .setControllerAdvice(new ManejadorErrores()).build();
 
     @BeforeEach

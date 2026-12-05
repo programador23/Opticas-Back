@@ -78,7 +78,7 @@ public class ControladorAgenda {
             return servicioAgenda.nombreProfesional(contextoOptica.opticaId(),
                     contextoOptica.profesionalId());
         }
-        Long propio = contextoOptica.actual().getProfesionalId();
+        Long propio = contextoOptica.profesionalIdOpcional();
         if (propio != null) {
             return servicioAgenda.nombreProfesional(contextoOptica.opticaId(), propio);
         }

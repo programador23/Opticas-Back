@@ -37,9 +37,7 @@ class ServicioProfesionalesHorarioTest {
         optica.setId(OPTICA);
         when(opticas.bloquear(OPTICA)).thenReturn(Optional.of(optica));
 
-        servicio = new ServicioProfesionales(profesionales, mock(CitaRepositorio.class), opticas,
-                mock(cl.opticas.api.usuarios.UsuarioRepositorio.class),
-                mock(cl.opticas.api.clinica.AtencionClinicaRepositorio.class));
+        servicio = new ServicioProfesionales(profesionales, mock(CitaRepositorio.class), opticas);
 
         profesional = new Profesional();
         profesional.setId(PROFESIONAL);

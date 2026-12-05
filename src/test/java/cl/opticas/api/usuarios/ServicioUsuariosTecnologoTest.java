@@ -16,10 +16,14 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
+/**
+ * El profesional de agenda nace del usuario que atiende. Un TECNOLOGO siempre
+ * atiende; un ADMIN_OPTICA solo cuando la optica es de una sola persona. Los
+ * demas roles no llevan profesional.
+ */
 class ServicioUsuariosTecnologoTest {
 
     private UsuarioRepositorio usuarioRepositorio;
@@ -54,28 +58,35 @@ class ServicioUsuariosTecnologoTest {
                 .thenReturn(Optional.of(profesional));
 
         when(usuarioRepositorio.existsByEmailIgnoreCase(anyString())).thenReturn(false);
-        when(usuarioRepositorio.findByProfesionalId(anyLong())).thenReturn(Optional.empty());
-        when(usuarioRepositorio.save(any(Usuario.class)))
+        when(usuarioRepositorio.save(any(Usuario.class))).thenAnswer(inv -> {
+            Usuario guardado = inv.getArgument(0);
+            if (guardado.getId() == null) guardado.setId(20L);
+            return guardado;
+        });
+        when(profesionalRepositorio.findByUsuarioId(any())).thenReturn(Optional.empty());
+        when(profesionalRepositorio.save(any(Profesional.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
     }
 
     @Test
     void creaUnTecnologoVinculadoASuProfesional() {
         UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
-                "Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L));
+                "Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L, true));
 
         assertEquals("TECNOLOGO", creado.rol());
         assertEquals(5L, creado.profesionalId());
         assertEquals("Ana Tecnologa", creado.profesionalNombre());
+        assertEquals(20L, profesional.getUsuarioId());
     }
 
     @Test
-    void exigeProfesionalAlCrearUnTecnologo() {
-        ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
-                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", null)));
+    void elTecnologoNaceConSuPropioProfesionalSiNoSeIndicaUno() {
+        UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
+                "Ana", "ana@optica.cl", "12345678", "TECNOLOGO", null, true));
 
-        assertEquals(400, ex.getEstado().value());
-        assertTrue(ex.getMessage().contains("profesional"));
+        assertEquals("TECNOLOGO", creado.rol());
+        assertEquals("Ana", creado.profesionalNombre());
+        verify(profesionalRepositorio).save(any(Profesional.class));
     }
 
     @Test
@@ -83,7 +94,7 @@ class ServicioUsuariosTecnologoTest {
         when(profesionalRepositorio.findByIdAndOpticaId(99L, 10L)).thenReturn(Optional.empty());
 
         ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
-                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 99L)));
+                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 99L, true)));
 
         assertEquals(400, ex.getEstado().value());
     }
@@ -93,33 +104,39 @@ class ServicioUsuariosTecnologoTest {
         profesional.setActivo(false);
 
         ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
-                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L)));
+                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L, true)));
 
         assertEquals(400, ex.getEstado().value());
         assertTrue(ex.getMessage().contains("inactivo"));
     }
 
     @Test
-    void rechazaUnProfesionalQueYaTieneUsuario() {
-        Usuario otro = new Usuario();
-        otro.setId(77L);
-        otro.setEmail("otro@optica.cl");
-        when(usuarioRepositorio.findByProfesionalId(5L)).thenReturn(Optional.of(otro));
+    void rechazaUnProfesionalQueYaTieneOtroUsuario() {
+        profesional.setUsuarioId(77L);
 
         ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
-                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L)));
+                new SolicitudUsuario("Ana", "ana@optica.cl", "12345678", "TECNOLOGO", 5L, true)));
 
         assertEquals(409, ex.getEstado().value());
-        assertTrue(ex.getMessage().contains("otro@optica.cl"));
+        assertTrue(ex.getMessage().contains("ya tiene un usuario"));
     }
 
     @Test
     void unVendedorNoLlevaProfesional() {
         UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
-                "Pedro", "pedro@optica.cl", "12345678", "VENDEDOR", 5L));
+                "Pedro", "pedro@optica.cl", "12345678", "VENDEDOR", null, false));
 
         assertNull(creado.profesionalId());
         assertNull(creado.profesionalNombre());
+    }
+
+    @Test
+    void unVendedorNoPuedeAtenderPacientes() {
+        ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
+                new SolicitudUsuario("Pedro", "pedro@optica.cl", "12345678", "VENDEDOR", null, true)));
+
+        assertEquals(400, ex.getEstado().value());
+        assertTrue(ex.getMessage().contains("atender pacientes"));
     }
 
     @Test
@@ -130,15 +147,40 @@ class ServicioUsuariosTecnologoTest {
         usuario.setNombre("Ana");
         usuario.setEmail("ana@optica.cl");
         usuario.setRol("TECNOLOGO");
-        usuario.setProfesionalId(5L);
         usuario.setActivo(true);
         when(usuarioRepositorio.findByIdAndOpticaId(20L, 10L)).thenReturn(Optional.of(usuario));
+        profesional.setUsuarioId(20L);
+        when(profesionalRepositorio.findByUsuarioId(20L)).thenReturn(Optional.of(profesional));
+        when(profesionalRepositorio.contarReferencias(5L)).thenReturn(0L);
 
         UsuarioDto actualizado = servicio.actualizar(20L, 10L,
-                new SolicitudActualizacionUsuario("Ana", "ana@optica.cl", "VENDEDOR", null, true));
+                new SolicitudActualizacionUsuario("Ana", "ana@optica.cl", "VENDEDOR", null, false, true));
 
         assertEquals("VENDEDOR", actualizado.rol());
         assertNull(actualizado.profesionalId());
+        // Sin historial el profesional se borra: no queda un recuadro vacio.
+        verify(profesionalRepositorio).delete(profesional);
+    }
+
+    @Test
+    void alCambiarDeTecnologoAVendedorSeConservaElProfesionalConHistorial() {
+        Usuario usuario = new Usuario();
+        usuario.setId(20L);
+        usuario.setOptica(optica);
+        usuario.setNombre("Ana");
+        usuario.setEmail("ana@optica.cl");
+        usuario.setRol("TECNOLOGO");
+        usuario.setActivo(true);
+        when(usuarioRepositorio.findByIdAndOpticaId(20L, 10L)).thenReturn(Optional.of(usuario));
+        profesional.setUsuarioId(20L);
+        when(profesionalRepositorio.findByUsuarioId(20L)).thenReturn(Optional.of(profesional));
+        when(profesionalRepositorio.contarReferencias(5L)).thenReturn(4L);
+
+        servicio.actualizar(20L, 10L,
+                new SolicitudActualizacionUsuario("Ana", "ana@optica.cl", "VENDEDOR", null, false, true));
+
+        assertNull(profesional.getUsuarioId());
+        verify(profesionalRepositorio, never()).delete(any(Profesional.class));
     }
 
     @Test
@@ -149,13 +191,13 @@ class ServicioUsuariosTecnologoTest {
         usuario.setNombre("Ana");
         usuario.setEmail("ana@optica.cl");
         usuario.setRol("TECNOLOGO");
-        usuario.setProfesionalId(5L);
         usuario.setActivo(true);
         when(usuarioRepositorio.findByIdAndOpticaId(20L, 10L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepositorio.findByProfesionalId(5L)).thenReturn(Optional.of(usuario));
+        profesional.setUsuarioId(20L);
+        when(profesionalRepositorio.findByUsuarioId(20L)).thenReturn(Optional.of(profesional));
 
         UsuarioDto actualizado = servicio.actualizar(20L, 10L,
-                new SolicitudActualizacionUsuario("Ana Maria", "ana@optica.cl", "TECNOLOGO", 5L, true));
+                new SolicitudActualizacionUsuario("Ana Maria", "ana@optica.cl", "TECNOLOGO", 5L, true, true));
 
         assertEquals("Ana Maria", actualizado.nombre());
         assertEquals(5L, actualizado.profesionalId());
@@ -169,7 +211,7 @@ class ServicioUsuariosTecnologoTest {
     @Test
     void unAdminPuedeTenerProfesionalPropio() {
         UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
-                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L));
+                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L, true));
 
         assertEquals("ADMIN_OPTICA", creado.rol());
         assertEquals(5L, creado.profesionalId());
@@ -179,7 +221,7 @@ class ServicioUsuariosTecnologoTest {
     @Test
     void unAdminSinProfesionalSoloAdministra() {
         UsuarioDto creado = servicio.crear(10L, new SolicitudUsuario(
-                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", null));
+                "Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", null, false));
 
         assertEquals("ADMIN_OPTICA", creado.rol());
         assertNull(creado.profesionalId());
@@ -187,14 +229,52 @@ class ServicioUsuariosTecnologoTest {
 
     @Test
     void unAdminNoPuedeTomarUnProfesionalYaOcupado() {
-        Usuario otro = new Usuario();
-        otro.setId(77L);
-        otro.setEmail("ana@optica.cl");
-        when(usuarioRepositorio.findByProfesionalId(5L)).thenReturn(Optional.of(otro));
+        profesional.setUsuarioId(77L);
 
         ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(10L,
-                new SolicitudUsuario("Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L)));
+                new SolicitudUsuario("Paula", "paula@optica.cl", "12345678", "ADMIN_OPTICA", 5L, true)));
 
         assertEquals(409, ex.getEstado().value());
+    }
+
+    @Test
+    void alEliminarUnUsuarioSinHistorialSeBorraSuProfesional() {
+        Usuario usuario = new Usuario();
+        usuario.setId(20L);
+        usuario.setOptica(optica);
+        usuario.setNombre("Ana");
+        usuario.setEmail("ana@optica.cl");
+        usuario.setRol("TECNOLOGO");
+        usuario.setActivo(true);
+        when(usuarioRepositorio.findByIdAndOpticaId(20L, 10L)).thenReturn(Optional.of(usuario));
+        profesional.setUsuarioId(20L);
+        when(profesionalRepositorio.findByUsuarioId(20L)).thenReturn(Optional.of(profesional));
+        when(profesionalRepositorio.contarReferencias(5L)).thenReturn(0L);
+
+        servicio.eliminar(20L, 10L, 99L);
+
+        verify(profesionalRepositorio).delete(profesional);
+        verify(usuarioRepositorio).delete(usuario);
+    }
+
+    @Test
+    void alEliminarUnUsuarioConHistorialSuProfesionalQuedaExterno() {
+        Usuario usuario = new Usuario();
+        usuario.setId(20L);
+        usuario.setOptica(optica);
+        usuario.setNombre("Ana");
+        usuario.setEmail("ana@optica.cl");
+        usuario.setRol("TECNOLOGO");
+        usuario.setActivo(true);
+        when(usuarioRepositorio.findByIdAndOpticaId(20L, 10L)).thenReturn(Optional.of(usuario));
+        profesional.setUsuarioId(20L);
+        when(profesionalRepositorio.findByUsuarioId(20L)).thenReturn(Optional.of(profesional));
+        when(profesionalRepositorio.contarReferencias(5L)).thenReturn(3L);
+
+        servicio.eliminar(20L, 10L, 99L);
+
+        assertNull(profesional.getUsuarioId());
+        verify(profesionalRepositorio, never()).delete(any(Profesional.class));
+        verify(usuarioRepositorio).delete(usuario);
     }
 }

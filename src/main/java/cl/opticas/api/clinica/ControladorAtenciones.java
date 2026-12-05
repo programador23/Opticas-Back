@@ -94,7 +94,7 @@ public class ControladorAtenciones {
         if (contextoOptica.actual().esTecnologo()) {
             return contextoOptica.profesionalId();
         }
-        Long propio = contextoOptica.actual().getProfesionalId();
+        Long propio = contextoOptica.profesionalIdOpcional();
         if (propio != null) {
             return propio;
         }

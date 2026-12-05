@@ -52,7 +52,7 @@ class ServicioUsuariosLimiteTest {
         when(usuarioRepositorio.countByOpticaIdAndActivoTrue(OPTICA)).thenReturn(3L);
 
         ApiException ex = assertThrows(ApiException.class, () -> servicio.crear(OPTICA,
-                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null)));
+                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null, false)));
 
         assertEquals(409, ex.getEstado().value());
         assertTrue(ex.getMessage().contains("limite de 3 usuarios"));
@@ -65,7 +65,7 @@ class ServicioUsuariosLimiteTest {
         when(usuarioRepositorio.countByOpticaIdAndActivoTrue(OPTICA)).thenReturn(2L);
 
         var creado = servicio.crear(OPTICA,
-                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null));
+                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null, false));
 
         assertEquals("Nuevo", creado.nombre());
     }
@@ -76,7 +76,7 @@ class ServicioUsuariosLimiteTest {
         when(usuarioRepositorio.countByOpticaIdAndActivoTrue(OPTICA)).thenReturn(99L);
 
         var creado = servicio.crear(OPTICA,
-                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null));
+                new SolicitudUsuario("Nuevo", "nuevo@optica.cl", "12345678", "VENDEDOR", null, false));
 
         assertEquals("Nuevo", creado.nombre());
     }

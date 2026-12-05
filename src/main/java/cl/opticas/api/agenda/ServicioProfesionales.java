@@ -2,11 +2,9 @@ package cl.opticas.api.agenda;
 
 import cl.opticas.api.agenda.dto.ProfesionalDto;
 import cl.opticas.api.agenda.dto.SolicitudProfesional;
-import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
-import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,17 +21,12 @@ public class ServicioProfesionales {
     private final ProfesionalRepositorio profesionales;
     private final CitaRepositorio citas;
     private final OpticaRepositorio opticas;
-    private final UsuarioRepositorio usuarios;
-    private final AtencionClinicaRepositorio atenciones;
 
     public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas,
-                                 OpticaRepositorio opticas, UsuarioRepositorio usuarios,
-                                 AtencionClinicaRepositorio atenciones) {
+                                 OpticaRepositorio opticas) {
         this.profesionales = profesionales;
         this.citas = citas;
         this.opticas = opticas;
-        this.usuarios = usuarios;
-        this.atenciones = atenciones;
     }
 
     // Toda escritura de agenda del tenant adquiere primero este mismo bloqueo.

@@ -25,7 +25,16 @@ public record SolicitudUsuario(
                 message = "El rol debe ser ADMIN_OPTICA, VENDEDOR o TECNOLOGO")
         String rol,
 
-        /** Obligatorio cuando el rol es TECNOLOGO. */
-        Long profesionalId
+        /**
+         * Profesional de agenda existente al que se vincula el usuario. Si se
+         * omite y el usuario atiende, se crea uno nuevo con su nombre.
+         */
+        Long profesionalId,
+
+        /**
+         * Indica si el usuario atiende pacientes. Obligatorio para TECNOLOGO;
+         * opcional para ADMIN_OPTICA (optica atendida por una sola persona).
+         */
+        Boolean atiende
 ) {
 }

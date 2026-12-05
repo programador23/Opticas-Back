@@ -55,14 +55,18 @@ public class UsuarioPrincipal implements UserDetails {
     }
 
     public static UsuarioPrincipal desde(Usuario usuario) {
-        return desde(usuario, usuario.getOptica());
+        return desde(usuario, usuario.getOptica(), null);
     }
 
     /**
      * El master no tiene optica propia: se le asigna la optica activa elegida
      * al momento de generar el token.
+     *
+     * <p>El profesional de agenda se resuelve desde el usuario que atiende
+     * (profesionales_agenda.usuario_id). Es nulo cuando el usuario no atiende
+     * pacientes.
      */
-    public static UsuarioPrincipal desde(Usuario usuario, Optica optica) {
+    public static UsuarioPrincipal desde(Usuario usuario, Optica optica, Long profesionalId) {
         return new UsuarioPrincipal(
                 usuario.getId(),
                 optica == null ? null : optica.getId(),
@@ -73,7 +77,7 @@ public class UsuarioPrincipal implements UserDetails {
                 usuario.getEmail(),
                 usuario.getRol(),
                 usuario.getPasswordHash(),
-                usuario.getProfesionalId()
+                profesionalId
         );
     }
 

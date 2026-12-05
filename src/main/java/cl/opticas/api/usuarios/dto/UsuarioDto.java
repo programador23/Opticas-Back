@@ -17,10 +17,10 @@ public record UsuarioDto(
         LocalDateTime creadoEn
 ) {
     public static UsuarioDto de(Usuario usuario) {
-        return de(usuario, null);
+        return de(usuario, null, null);
     }
 
-    public static UsuarioDto de(Usuario usuario, String profesionalNombre) {
+    public static UsuarioDto de(Usuario usuario, Long profesionalId, String profesionalNombre) {
         return new UsuarioDto(
                 usuario.getId(),
                 usuario.getNombre(),
@@ -29,7 +29,7 @@ public record UsuarioDto(
                 usuario.isActivo(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getId(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getNombre(),
-                usuario.getProfesionalId(),
+                profesionalId,
                 profesionalNombre,
                 usuario.getCreadoEn()
         );

@@ -54,7 +54,9 @@ public class ControladorAutenticacion {
                 principal.getOpticaNombre(),
                 principal.getOpticaColor(),
                 principal.getOpticaLogoHash(),
-                principal.getProfesionalId()
+                // Se resuelve en cada consulta: si el administrador vincula o
+                // desvincula al usuario, la sesion lo refleja sin reingresar.
+                contextoOptica.profesionalIdOpcional()
         );
     }
 

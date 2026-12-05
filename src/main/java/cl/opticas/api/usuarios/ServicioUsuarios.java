@@ -37,14 +37,17 @@ public class ServicioUsuarios {
 
     @Transactional(readOnly = true)
     public List<UsuarioDto> listar(Long opticaId) {
-        Map<Long, String> profesionales = profesionalRepositorio
+        Map<Long, Profesional> profesionales = profesionalRepositorio
                 .findByOpticaIdOrderByNombreAsc(opticaId).stream()
-                .collect(Collectors.toMap(Profesional::getId, Profesional::getNombre));
+                .filter(profesional -> profesional.getUsuarioId() != null)
+                .collect(Collectors.toMap(Profesional::getUsuarioId, profesional -> profesional));
         return usuarioRepositorio.findByOpticaIdOrderByNombreAsc(opticaId).stream()
-                .map(usuario -> UsuarioDto.de(usuario,
-                        usuario.getProfesionalId() == null
-                                ? null
-                                : profesionales.get(usuario.getProfesionalId())))
+                .map(usuario -> {
+                    Profesional profesional = profesionales.get(usuario.getId());
+                    return UsuarioDto.de(usuario,
+                            profesional == null ? null : profesional.getId(),
+                            profesional == null ? null : profesional.getNombre());
+                })
                 .toList();
     }
 
@@ -57,8 +60,7 @@ public class ServicioUsuarios {
             throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
         }
         exigirCupo(optica);
-        Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
-                solicitud.profesionalId(), null);
+        validarRolConProfesional(solicitud.rol(), solicitud.profesionalId(), solicitud.atiende());
 
         Usuario usuario = new Usuario();
         usuario.setOptica(optica);
@@ -66,10 +68,13 @@ public class ServicioUsuarios {
         usuario.setEmail(email);
         usuario.setPasswordHash(passwordEncoder.encode(solicitud.password()));
         usuario.setRol(solicitud.rol());
-        usuario.setProfesionalId(profesionalId);
         usuario.setActivo(true);
-        return UsuarioDto.de(usuarioRepositorio.save(usuario),
-                nombreProfesional(opticaId, profesionalId));
+        Usuario guardado = usuarioRepositorio.save(usuario);
+        Profesional profesional = vincularProfesional(opticaId, guardado, solicitud.rol(),
+                solicitud.profesionalId(), solicitud.atiende());
+        return UsuarioDto.de(guardado,
+                profesional == null ? null : profesional.getId(),
+                profesional == null ? null : profesional.getNombre());
     }
 
     @Transactional
@@ -87,35 +92,65 @@ public class ServicioUsuarios {
                     .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
             exigirCupo(optica);
         }
-        Long profesionalId = validarProfesional(opticaId, solicitud.rol(),
-                solicitud.profesionalId(), id);
+        validarRolConProfesional(solicitud.rol(), solicitud.profesionalId(), solicitud.atiende());
         usuario.setNombre(solicitud.nombre().trim());
         usuario.setEmail(email);
         usuario.setRol(solicitud.rol());
-        usuario.setProfesionalId(profesionalId);
         usuario.setActivo(solicitud.activo());
-        return UsuarioDto.de(usuarioRepositorio.save(usuario),
-                nombreProfesional(opticaId, profesionalId));
+        Usuario guardado = usuarioRepositorio.save(usuario);
+        Profesional profesional = vincularProfesional(opticaId, guardado, solicitud.rol(),
+                solicitud.profesionalId(), solicitud.atiende());
+        return UsuarioDto.de(guardado,
+                profesional == null ? null : profesional.getId(),
+                profesional == null ? null : profesional.getNombre());
     }
 
     /**
-     * Un TECNOLOGO o un ADMIN_OPTICA pueden ser profesionales de agenda. Es el
-     * caso de la optica atendida por una sola persona: el dueno administra y
-     * atiende, y la ficha debe quedar firmada por quien efectuo la prestacion
-     * (Decreto 41/2012). Los demas roles no llevan profesional.
+     * Un TECNOLOGO siempre atiende; un ADMIN_OPTICA puede atender cuando la
+     * optica es de una sola persona. Los demas roles no llevan profesional.
      */
-    private Long validarProfesional(Long opticaId, String rol, Long profesionalId,
-                                    Long usuarioId) {
-        if (!"TECNOLOGO".equals(rol) && !"ADMIN_OPTICA".equals(rol)) {
+    private void validarRolConProfesional(String rol, Long profesionalId, Boolean atiende) {
+        boolean atiendePacientes = Boolean.TRUE.equals(atiende)
+                || "TECNOLOGO".equals(rol)
+                || profesionalId != null;
+        if ("TECNOLOGO".equals(rol) && !atiendePacientes) {
+            throw ApiException.solicitudInvalida(
+                    "El tecnologo debe atender pacientes");
+        }
+        if (!"TECNOLOGO".equals(rol) && !"ADMIN_OPTICA".equals(rol) && atiendePacientes) {
+            throw ApiException.solicitudInvalida(
+                    "Solo el tecnologo y el administrador pueden atender pacientes");
+        }
+    }
+
+    /**
+     * Deja el vinculo profesional-usuario en el estado pedido. El profesional
+     * se crea si el usuario atiende y todavia no tiene uno, y se desvincula
+     * (queda externo) cuando el usuario deja de atender.
+     */
+    private Profesional vincularProfesional(Long opticaId, Usuario usuario, String rol,
+                                            Long profesionalId, Boolean atiende) {
+        boolean atiendePacientes = Boolean.TRUE.equals(atiende)
+                || "TECNOLOGO".equals(rol)
+                || profesionalId != null;
+        Profesional actual = profesionalRepositorio.findByUsuarioId(usuario.getId()).orElse(null);
+
+        if (!atiendePacientes) {
+            desvincular(actual);
             return null;
         }
+
         if (profesionalId == null) {
-            if ("TECNOLOGO".equals(rol)) {
-                throw ApiException.solicitudInvalida(
-                        "Debe indicar el profesional asociado al tecnologo");
-            }
-            return null;
+            // El profesional nace del usuario: mismo nombre, horario vacio.
+            Profesional nuevo = new Profesional();
+            nuevo.setOpticaId(opticaId);
+            nuevo.setNombre(usuario.getNombre());
+            nuevo.setDuracionMinutos(30);
+            nuevo.setActivo(true);
+            nuevo.setUsuarioId(usuario.getId());
+            return profesionalRepositorio.save(nuevo);
         }
+
         Profesional profesional = profesionalRepositorio
                 .findByIdAndOpticaId(profesionalId, opticaId)
                 .orElseThrow(() -> ApiException.solicitudInvalida(
@@ -123,28 +158,45 @@ public class ServicioUsuarios {
         if (!profesional.isActivo()) {
             throw ApiException.solicitudInvalida("El profesional indicado esta inactivo");
         }
-        usuarioRepositorio.findByProfesionalId(profesionalId)
-                .filter(otro -> !otro.getId().equals(usuarioId))
-                .ifPresent(otro -> {
-                    throw ApiException.conflicto(
-                            "El profesional ya tiene un usuario asociado: " + otro.getEmail());
-                });
-        return profesionalId;
+        if (profesional.getUsuarioId() != null
+                && !profesional.getUsuarioId().equals(usuario.getId())) {
+            throw ApiException.conflicto("El profesional ya tiene un usuario asociado");
+        }
+        if (actual != null && !actual.getId().equals(profesional.getId())) {
+            desvincular(actual);
+        }
+        profesional.setUsuarioId(usuario.getId());
+        return profesionalRepositorio.save(profesional);
     }
 
-    private String nombreProfesional(Long opticaId, Long profesionalId) {
-        if (profesionalId == null) return null;
-        return profesionalRepositorio.findByIdAndOpticaId(profesionalId, opticaId)
-                .map(Profesional::getNombre)
-                .orElse(null);
+    /**
+     * Suelta el profesional del usuario. Si nunca atendio a nadie se borra:
+     * un profesional sin usuario y sin historial solo ensucia la agenda. Si
+     * tiene citas o fichas se conserva como externo para no perder la
+     * trazabilidad clinica.
+     */
+    private void desvincular(Profesional profesional) {
+        if (profesional == null) {
+            return;
+        }
+        if (profesionalRepositorio.contarReferencias(profesional.getId()) == 0) {
+            profesionalRepositorio.delete(profesional);
+            return;
+        }
+        profesional.setUsuarioId(null);
+        profesionalRepositorio.save(profesional);
     }
 
     @Transactional
     public UsuarioDto cambiarPassword(Long id, Long opticaId, SolicitudCambioPassword solicitud) {
         Usuario usuario = buscarEntidad(id, opticaId);
         usuario.setPasswordHash(passwordEncoder.encode(solicitud.password()));
-        return UsuarioDto.de(usuarioRepositorio.save(usuario),
-                nombreProfesional(opticaId, usuario.getProfesionalId()));
+        Usuario guardado = usuarioRepositorio.save(usuario);
+        Profesional profesional = profesionalRepositorio.findByUsuarioId(guardado.getId())
+                .orElse(null);
+        return UsuarioDto.de(guardado,
+                profesional == null ? null : profesional.getId(),
+                profesional == null ? null : profesional.getNombre());
     }
 
     /**
@@ -169,6 +221,10 @@ public class ServicioUsuarios {
                     "El usuario tiene registros historicos (recetas, ordenes o pagos). "
                             + "Desactivelo en lugar de eliminarlo para conservar la trazabilidad.");
         }
+        // El profesional nace del usuario: si nunca atendio a nadie se borra con
+        // el. Si tiene citas o fichas, se conserva como externo para no perder
+        // la trazabilidad clinica.
+        desvincular(profesionalRepositorio.findByUsuarioId(id).orElse(null));
         usuarioRepositorio.delete(usuario);
     }
 

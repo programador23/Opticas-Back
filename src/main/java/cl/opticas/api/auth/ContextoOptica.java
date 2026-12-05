@@ -1,5 +1,6 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -11,6 +12,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ContextoOptica {
+
+    private final ProfesionalRepositorio profesionalRepositorio;
+
+    public ContextoOptica(ProfesionalRepositorio profesionalRepositorio) {
+        this.profesionalRepositorio = profesionalRepositorio;
+    }
 
     public UsuarioPrincipal actual() {
         Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
@@ -67,15 +74,24 @@ public class ContextoOptica {
     }
 
     /**
-     * Id del profesional de agenda del tecnologo autenticado. Es la unica
-     * fuente valida para filtrar sus citas: nunca se acepta desde el cliente.
+     * Id del profesional de agenda del usuario autenticado. Se resuelve desde
+     * la base (profesionales_agenda.usuario_id) y no desde el token: si el
+     * administrador vincula o desvincula al usuario, el cambio aplica de
+     * inmediato sin esperar a que caduque la sesion.
      */
     public Long profesionalId() {
-        UsuarioPrincipal principal = actual();
-        if (principal.getProfesionalId() == null) {
+        Long profesionalId = profesionalIdOpcional();
+        if (profesionalId == null) {
             throw ApiException.prohibido("El usuario no tiene un profesional asociado");
         }
-        return principal.getProfesionalId();
+        return profesionalId;
+    }
+
+    /** Profesional del usuario actual, o nulo si no atiende pacientes. */
+    public Long profesionalIdOpcional() {
+        return profesionalRepositorio.findByUsuarioId(actual().getId())
+                .map(profesional -> profesional.getId())
+                .orElse(null);
     }
 
     public void exigirMaster() {

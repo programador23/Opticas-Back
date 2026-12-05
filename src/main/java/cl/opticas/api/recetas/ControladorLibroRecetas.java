@@ -86,7 +86,7 @@ public class ControladorLibroRecetas {
         if (contextoOptica.actual().esTecnologo()) {
             return servicioRecetas.emitir(opticaId, contextoOptica.profesionalId(), solicitud);
         }
-        Long propio = contextoOptica.actual().getProfesionalId();
+        Long propio = contextoOptica.profesionalIdOpcional();
         if (propio != null) {
             return servicioRecetas.emitir(opticaId, propio, solicitud);
         }

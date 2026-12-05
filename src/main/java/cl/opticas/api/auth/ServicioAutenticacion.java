@@ -1,5 +1,7 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.agenda.Profesional;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
@@ -14,15 +16,18 @@ public class ServicioAutenticacion {
 
     private final UsuarioRepositorio usuarioRepositorio;
     private final OpticaRepositorio opticaRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
                                  OpticaRepositorio opticaRepositorio,
+                                 ProfesionalRepositorio profesionalRepositorio,
                                  PasswordEncoder passwordEncoder,
                                  ServicioJwt servicioJwt) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
     }
@@ -42,14 +47,14 @@ public class ServicioAutenticacion {
         if (esMaster(usuario)) {
             // El master no pertenece a una optica: entra sin tenant y luego
             // elige una desde el selector.
-            return respuesta(UsuarioPrincipal.desde(usuario, null));
+            return respuesta(UsuarioPrincipal.desde(usuario, null, null));
         }
 
         Optica optica = usuario.getOptica();
         if (optica == null || !optica.isActiva()) {
             throw ApiException.prohibido("La optica se encuentra deshabilitada");
         }
-        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+        return respuesta(principalDe(usuario, optica));
     }
 
     /**
@@ -71,7 +76,19 @@ public class ServicioAutenticacion {
         if (!optica.isActiva()) {
             throw ApiException.prohibido("La optica se encuentra deshabilitada");
         }
-        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+        return respuesta(principalDe(usuario, optica));
+    }
+
+    /**
+     * Resuelve el profesional de agenda del usuario. El vinculo vive en
+     * profesionales_agenda.usuario_id: un usuario atiende con un profesional o
+     * no atiende. El master nunca atiende.
+     */
+    private UsuarioPrincipal principalDe(Usuario usuario, Optica optica) {
+        Long profesionalId = profesionalRepositorio.findByUsuarioId(usuario.getId())
+                .map(Profesional::getId)
+                .orElse(null);
+        return UsuarioPrincipal.desde(usuario, optica, profesionalId);
     }
 
     private boolean esMaster(Usuario usuario) {
