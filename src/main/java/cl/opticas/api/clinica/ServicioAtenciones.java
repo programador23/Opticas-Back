@@ -43,13 +43,13 @@ public class ServicioAtenciones {
 
     /**
      * La ficha clinica la registra quien efectua la prestacion (Decreto 41/2012).
-     * Si la optica tiene un tecnologo activo, el admin no puede crearlas: solo
-     * puede hacerlo el profesional. El admin queda habilitado unicamente en las
-     * opticas sin tecnologo, para no bloquear la operacion.
+     * El tecnologo siempre puede. El administrador puede cuando ademas atiende
+     * (tiene profesional propio) o cuando la optica no tiene tecnologo, para no
+     * bloquear la operacion de una optica atendida por una sola persona.
      */
     @Transactional(readOnly = true)
-    public boolean puedeCrearFicha(Long opticaId, boolean esTecnologo) {
-        if (esTecnologo) {
+    public boolean puedeCrearFicha(Long opticaId, boolean esTecnologo, boolean tieneProfesional) {
+        if (esTecnologo || tieneProfesional) {
             return true;
         }
         return usuarioRepositorio.countByOpticaIdAndRolAndActivoTrue(opticaId, "TECNOLOGO") == 0;
@@ -57,7 +57,8 @@ public class ServicioAtenciones {
 
     @Transactional
     public AtencionDto registrar(Long opticaId, Long profesionalId, Long usuarioId,
-                                 boolean esTecnologo, SolicitudAtencion solicitud) {
+                                 boolean esTecnologo, boolean tieneProfesional,
+                                 SolicitudAtencion solicitud) {
         Cliente cliente = clienteRepositorio
                 .findByIdAndOpticaId(solicitud.clienteId(), opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
@@ -66,7 +67,7 @@ public class ServicioAtenciones {
                 .findByIdAndOpticaId(profesionalId, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
 
-        if (!puedeCrearFicha(opticaId, esTecnologo)) {
+        if (!puedeCrearFicha(opticaId, esTecnologo, tieneProfesional)) {
             throw ApiException.prohibido(
                     "La ficha clinica la registra el tecnologo de la optica");
         }

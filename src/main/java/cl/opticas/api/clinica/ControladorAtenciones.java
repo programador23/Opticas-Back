@@ -39,7 +39,8 @@ public class ControladorAtenciones {
         contextoOptica.exigirClinico();
         Long opticaId = contextoOptica.opticaId();
         return servicioAtenciones.registrar(opticaId, profesionalDelUsuario(solicitud),
-                contextoOptica.usuarioId(), contextoOptica.actual().esTecnologo(), solicitud);
+                contextoOptica.usuarioId(), contextoOptica.actual().esTecnologo(),
+                contextoOptica.profesionalIdOpcional() != null, solicitud);
     }
 
     /**
@@ -50,7 +51,8 @@ public class ControladorAtenciones {
     public PermisoFicha permiso() {
         contextoOptica.exigirClinico();
         return new PermisoFicha(servicioAtenciones.puedeCrearFicha(
-                contextoOptica.opticaId(), contextoOptica.actual().esTecnologo()));
+                contextoOptica.opticaId(), contextoOptica.actual().esTecnologo(),
+                contextoOptica.profesionalIdOpcional() != null));
     }
 
     public record PermisoFicha(boolean puedeCrear) {

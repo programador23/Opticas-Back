@@ -64,7 +64,7 @@ class ServicioAtencionesTest {
         when(profesionales.findByIdAndOpticaId(PROFESIONAL, OPTICA)).thenReturn(Optional.of(profesional));
         when(atenciones.save(any(AtencionClinica.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        AtencionDto dto = servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, solicitud(false, null));
+        AtencionDto dto = servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, false, solicitud(false, null));
 
         assertThat(dto.clienteNombre()).isEqualTo("Paciente Prueba");
         assertThat(dto.profesionalNombre()).isEqualTo("Ana Tecnologa");
@@ -77,7 +77,7 @@ class ServicioAtencionesTest {
         when(clientes.findByIdAndOpticaId(CLIENTE, OPTICA)).thenReturn(Optional.of(cliente));
         when(profesionales.findByIdAndOpticaId(PROFESIONAL, OPTICA)).thenReturn(Optional.of(profesional));
 
-        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, solicitud(true, null)))
+        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, false, solicitud(true, null)))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("motivo de la derivacion");
     }
@@ -88,7 +88,7 @@ class ServicioAtencionesTest {
         when(profesionales.findByIdAndOpticaId(PROFESIONAL, OPTICA)).thenReturn(Optional.of(profesional));
         when(atenciones.save(any(AtencionClinica.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        AtencionDto dto = servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true,
+        AtencionDto dto = servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, false,
                 solicitud(true, "Sospecha de catarata, requiere evaluacion oftalmologica"));
 
         assertThat(dto.derivado()).isTrue();
@@ -99,7 +99,7 @@ class ServicioAtencionesTest {
     void rechazaUnClienteDeOtraOptica() {
         when(clientes.findByIdAndOpticaId(CLIENTE, OPTICA)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, solicitud(false, null)))
+        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, false, solicitud(false, null)))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Cliente no encontrado");
     }
@@ -116,28 +116,28 @@ class ServicioAtencionesTest {
                 null, null, null, null, null, null,
                 null, null, null, null, null,
                 false, null);
-        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, conCita))
+        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, true, false, conCita))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("ya tiene una atencion");
     }
 
     @Test
     void elTecnologoSiemprePuedeCrearFicha() {
-        assertThat(servicio.puedeCrearFicha(OPTICA, true)).isTrue();
+        assertThat(servicio.puedeCrearFicha(OPTICA, true, false)).isTrue();
     }
 
     @Test
     void elAdminNoPuedeCrearFichaSiLaOpticaTieneTecnologo() {
         when(usuarios.countByOpticaIdAndRolAndActivoTrue(OPTICA, "TECNOLOGO")).thenReturn(1L);
 
-        assertThat(servicio.puedeCrearFicha(OPTICA, false)).isFalse();
+        assertThat(servicio.puedeCrearFicha(OPTICA, false, false)).isFalse();
     }
 
     @Test
     void elAdminPuedeCrearFichaSiLaOpticaNoTieneTecnologo() {
         when(usuarios.countByOpticaIdAndRolAndActivoTrue(OPTICA, "TECNOLOGO")).thenReturn(0L);
 
-        assertThat(servicio.puedeCrearFicha(OPTICA, false)).isTrue();
+        assertThat(servicio.puedeCrearFicha(OPTICA, false, false)).isTrue();
     }
 
     @Test
@@ -146,10 +146,19 @@ class ServicioAtencionesTest {
         when(profesionales.findByIdAndOpticaId(PROFESIONAL, OPTICA)).thenReturn(Optional.of(profesional));
         when(usuarios.countByOpticaIdAndRolAndActivoTrue(OPTICA, "TECNOLOGO")).thenReturn(1L);
 
-        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, false,
+        assertThatThrownBy(() -> servicio.registrar(OPTICA, PROFESIONAL, USUARIO, false, false,
                 solicitud(false, null)))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("tecnologo de la optica");
+    }
+
+    /**
+     * Optica atendida por una sola persona: el admin tiene profesional propio y
+     * firma sus propias fichas aunque exista un tecnologo en la optica.
+     */
+    @Test
+    void elAdminConProfesionalPropioPuedeCrearFicha() {
+        assertThat(servicio.puedeCrearFicha(OPTICA, false, true)).isTrue();
     }
 
     private SolicitudAtencion solicitud(boolean derivado, String motivoDerivacion) {        return new SolicitudAtencion(
