@@ -53,13 +53,13 @@ public class ControladorProfesionales {
     }
 
     /**
-     * Elimina un profesional de la agenda. Si tiene historia se desactiva en
-     * lugar de borrarse, para no romper la trazabilidad de citas y fichas.
+     * Borra el horario semanal del profesional. El profesional se conserva:
+     * mantiene sus citas y fichas, solo deja de ofrecer horas.
      */
-    @DeleteMapping("/profesionales/{id}")
-    public ServicioProfesionales.ResultadoEliminacion eliminar(@PathVariable Long id) {
+    @DeleteMapping("/profesionales/{id}/horario")
+    public ServicioProfesionales.ResultadoEliminacion limpiarHorario(@PathVariable Long id) {
         contexto.exigirAdmin();
-        return servicio.eliminar(contexto.opticaId(), id);
+        return servicio.limpiarHorario(contexto.opticaId(), id);
     }
     @GetMapping("/disponibilidad")
     public List<String> disponibilidad(@RequestParam Long profesionalId,

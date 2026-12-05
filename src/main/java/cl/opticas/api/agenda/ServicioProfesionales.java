@@ -2,11 +2,9 @@ package cl.opticas.api.agenda;
 
 import cl.opticas.api.agenda.dto.ProfesionalDto;
 import cl.opticas.api.agenda.dto.SolicitudProfesional;
-import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
-import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,17 +21,12 @@ public class ServicioProfesionales {
     private final ProfesionalRepositorio profesionales;
     private final CitaRepositorio citas;
     private final OpticaRepositorio opticas;
-    private final UsuarioRepositorio usuarios;
-    private final AtencionClinicaRepositorio atenciones;
 
     public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas,
-                                 OpticaRepositorio opticas, UsuarioRepositorio usuarios,
-                                 AtencionClinicaRepositorio atenciones) {
+                                 OpticaRepositorio opticas) {
         this.profesionales = profesionales;
         this.citas = citas;
         this.opticas = opticas;
-        this.usuarios = usuarios;
-        this.atenciones = atenciones;
     }
 
     // Toda escritura de agenda del tenant adquiere primero este mismo bloqueo.
@@ -95,31 +88,22 @@ public class ServicioProfesionales {
     }
 
     /**
-     * Elimina un profesional de la agenda junto con su horario.
-     *
-     * Las citas conservan el nombre del profesional como texto, asi que se
-     * desvinculan en vez de bloquear el borrado: la trazabilidad no se pierde.
-     * Las fichas clinicas si bloquean, porque son el registro legal firmado
-     * (Decreto 41/2012) y no se pueden reescribir.
+     * Borra el horario semanal de un profesional sin eliminarlo. El profesional
+     * sigue existiendo (conserva sus citas y fichas) pero deja de ofrecer horas
+     * hasta que se le configure un horario nuevo.
      */
     @Transactional
-    public ResultadoEliminacion eliminar(Long opticaId, Long id) {
+    public ResultadoEliminacion limpiarHorario(Long opticaId, Long id) {
         bloquear(opticaId, false);
         Profesional p = obtener(opticaId, id, false);
-        if (usuarios.findByProfesionalId(id).isPresent()) {
-            throw ApiException.conflicto(
-                    "Este profesional tiene un usuario asociado. Elimine o reasigne el usuario primero.");
+        int bloques = p.getHorarios().size();
+        if (bloques == 0) {
+            return new ResultadoEliminacion(false, "El profesional no tiene horario configurado.");
         }
-        if (atenciones.countByProfesionalId(id) > 0) {
-            throw ApiException.conflicto(
-                    "Este profesional tiene fichas clinicas firmadas y no se puede eliminar. "
-                            + "Desactívelo en lugar de borrarlo.");
-        }
-        citas.desvincularProfesional(id);
         p.getHorarios().clear();
-        profesionales.delete(p);
-        profesionales.flush();
-        return new ResultadoEliminacion(true, "Profesional y horario eliminados.");
+        profesionales.saveAndFlush(p);
+        return new ResultadoEliminacion(true,
+                "Horario eliminado (" + bloques + (bloques == 1 ? " bloque)." : " bloques)."));
     }
 
     public record ResultadoEliminacion(boolean eliminado, String mensaje) {
