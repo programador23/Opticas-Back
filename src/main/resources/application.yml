@@ -38,8 +38,15 @@ spring:
 
 server:
   port: ${PORT:8080}
+  # Cloud Run y Firebase Hosting terminan TLS y reenvian la peticion por HTTP.
+  # Sin esto la app cree que la conexion es insegura y no marca las cookies ni
+  # detecta el esquema real del cliente.
+  forward-headers-strategy: framework
   error:
-    include-message: always
+    # Los mensajes de error los arma ManejadorErrores con texto fijo, asi que
+    # esto solo afecta a los sendError() de la cadena de seguridad. En
+    # produccion se apaga con SERVER_ERROR_INCLUDE_MESSAGE=never.
+    include-message: ${SERVER_ERROR_INCLUDE_MESSAGE:always}
 
 app:
   jwt:
