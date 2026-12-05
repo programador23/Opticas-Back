@@ -19,6 +19,14 @@ public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
 
     long countByOpticaIdAndRolAndActivoTrue(Long opticaId, String rol);
 
+    /**
+     * Id del administrador original de la optica: el ADMIN_OPTICA mas antiguo.
+     * Es la cuenta que creo la optica y no se puede eliminar, para que la
+     * optica nunca quede sin un responsable identificable.
+     */
+    @Query("SELECT MIN(u.id) FROM Usuario u WHERE u.optica.id = :opticaId AND u.rol = 'ADMIN_OPTICA'")
+    Long administradorOriginal(@Param("opticaId") Long opticaId);
+
     /** Usuarios activos de la optica, para validar el tope del plan. */
     long countByOpticaIdAndActivoTrue(Long opticaId);
 

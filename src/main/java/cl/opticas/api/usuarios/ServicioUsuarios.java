@@ -41,12 +41,14 @@ public class ServicioUsuarios {
                 .findByOpticaIdOrderByNombreAsc(opticaId).stream()
                 .filter(profesional -> profesional.getUsuarioId() != null)
                 .collect(Collectors.toMap(Profesional::getUsuarioId, profesional -> profesional));
+        Long original = usuarioRepositorio.administradorOriginal(opticaId);
         return usuarioRepositorio.findByOpticaIdOrderByNombreAsc(opticaId).stream()
                 .map(usuario -> {
                     Profesional profesional = profesionales.get(usuario.getId());
                     return UsuarioDto.de(usuario,
                             profesional == null ? null : profesional.getId(),
-                            profesional == null ? null : profesional.getNombre());
+                            profesional == null ? null : profesional.getNombre(),
+                            usuario.getId().equals(original));
                 })
                 .toList();
     }
@@ -209,6 +211,11 @@ public class ServicioUsuarios {
         Usuario usuario = buscarEntidad(id, opticaId);
         if (usuario.getId().equals(usuarioSolicitanteId)) {
             throw ApiException.conflicto("No puede eliminar su propio usuario");
+        }
+        if (usuario.getId().equals(usuarioRepositorio.administradorOriginal(opticaId))) {
+            throw ApiException.conflicto(
+                    "La cuenta que creo la optica no se puede eliminar. "
+                            + "Transfiera el rol de administrador a otro usuario si necesita retirarla.");
         }
         if ("ADMIN_OPTICA".equals(usuario.getRol()) && usuario.isActivo()
                 && usuarioRepositorio.countByOpticaIdAndRolAndActivoTrue(opticaId, "ADMIN_OPTICA") <= 1) {

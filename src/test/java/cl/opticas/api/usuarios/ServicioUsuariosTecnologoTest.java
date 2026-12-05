@@ -277,4 +277,58 @@ class ServicioUsuariosTecnologoTest {
         verify(profesionalRepositorio, never()).delete(any(Profesional.class));
         verify(usuarioRepositorio).delete(usuario);
     }
+
+    /**
+     * La cuenta que creo la optica es el ADMIN_OPTICA mas antiguo. No se puede
+     * eliminar: la optica quedaria sin un responsable identificable.
+     */
+    @Test
+    void noSePuedeEliminarAlAdministradorOriginal() {
+        Usuario usuario = new Usuario();
+        usuario.setId(3L);
+        usuario.setOptica(optica);
+        usuario.setNombre("Paula");
+        usuario.setEmail("paula@optica.cl");
+        usuario.setRol("ADMIN_OPTICA");
+        usuario.setActivo(true);
+        when(usuarioRepositorio.findByIdAndOpticaId(3L, 10L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepositorio.administradorOriginal(10L)).thenReturn(3L);
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> servicio.eliminar(3L, 10L, 99L));
+
+        assertEquals(409, ex.getEstado().value());
+        assertTrue(ex.getMessage().contains("no se puede eliminar"));
+        verify(usuarioRepositorio, never()).delete(any(Usuario.class));
+    }
+
+    @Test
+    void elListadoMarcaAlAdministradorOriginal() {
+        Usuario original = new Usuario();
+        original.setId(3L);
+        original.setOptica(optica);
+        original.setNombre("Paula");
+        original.setEmail("paula@optica.cl");
+        original.setRol("ADMIN_OPTICA");
+        original.setActivo(true);
+
+        Usuario otro = new Usuario();
+        otro.setId(20L);
+        otro.setOptica(optica);
+        otro.setNombre("Ana");
+        otro.setEmail("ana@optica.cl");
+        otro.setRol("VENDEDOR");
+        otro.setActivo(true);
+
+        when(usuarioRepositorio.findByOpticaIdOrderByNombreAsc(10L))
+                .thenReturn(java.util.List.of(original, otro));
+        when(usuarioRepositorio.administradorOriginal(10L)).thenReturn(3L);
+        when(profesionalRepositorio.findByOpticaIdOrderByNombreAsc(10L))
+                .thenReturn(java.util.List.of());
+
+        var lista = servicio.listar(10L);
+
+        assertTrue(lista.get(0).administradorOriginal());
+        assertFalse(lista.get(1).administradorOriginal());
+    }
 }
