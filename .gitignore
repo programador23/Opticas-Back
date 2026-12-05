@@ -7,3 +7,6 @@ cp.txt
 .DS_Store
 .env
 .env.local
+
+# Respaldos locales de la base
+backup-*.sql

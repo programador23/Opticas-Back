@@ -28,6 +28,29 @@ public class ServicioLogos {
         this.opticaRepositorio = opticaRepositorio;
     }
 
+    /**
+     * Valida el archivo sin tocar la base. Se usa en el registro publico para
+     * rechazar un logo invalido antes de crear la optica: si se validara
+     * despues, la optica quedaria creada y el usuario veria un error.
+     */
+    public void validar(MultipartFile archivo) {
+        if (archivo == null || archivo.isEmpty()) {
+            throw ApiException.solicitudInvalida("Debe adjuntar una imagen");
+        }
+        if (archivo.getSize() > TAMANO_MAXIMO) {
+            throw ApiException.solicitudInvalida("El logo no puede superar los 512 KB");
+        }
+        byte[] contenido;
+        try {
+            contenido = archivo.getBytes();
+        } catch (IOException ex) {
+            throw ApiException.solicitudInvalida("No fue posible leer la imagen");
+        }
+        if (tipoReal(contenido) == null) {
+            throw ApiException.solicitudInvalida("El archivo debe ser una imagen PNG, JPG o SVG");
+        }
+    }
+
     @Transactional
     public void guardar(Long opticaId, MultipartFile archivo) {
         Optica optica = opticaRepositorio.findById(opticaId)

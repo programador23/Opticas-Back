@@ -90,6 +90,7 @@ public class ConfiguracionSeguridad implements WebMvcConfigurer {
                         .requestMatchers(HttpMethod.GET, "/api/opticas/*/logo").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/publico/planes").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/registro").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/publico/registro-con-logo").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/opticas/*/reservas").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/publico/pagos/webhook").permitAll()
                         .anyRequest().authenticated())
