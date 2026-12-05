@@ -134,6 +134,37 @@ un RUT válido como `11111111-1`.
 El orden importa: el backend aplica la migración V13 y expone los endpoints
 nuevos; el frontend necesita `/pago` para iniciar el cobro.
 
+### Antes del primer despliegue: revisar las migraciones de datos
+
+`origin/main` solo tiene V1–V8. Las migraciones V9–V21 viven en la rama de
+integración y **algunas escriben datos**, no solo esquema:
+
+| Migración | Qué escribe | Riesgo en producción |
+|---|---|---|
+| `V2__datos_demo.sql` | 2 ópticas, 3 usuarios demo, clientes, productos | **Alto.** Crea datos de demostración con password `demo1234`. |
+| `V4__administrador_master.sql` | 1 usuario `master@opticas.cl` | **Alto.** Crea un master con password `master1234`. |
+| `V9__planes_suscripciones.sql` | 3 planes + suscripción PREMIUM a 2099 para cada óptica existente | **Medio.** Los planes son necesarios; las suscripciones a 2099 dejan a toda óptica existente como PREMIUM gratis. |
+| `V3`, `V6`, `V20`, `V21` | `UPDATE` de normalización y columnas nuevas | Bajo. Solo transforman datos existentes. |
+
+Si producción ya tiene datos reales, **no** hay que dejar que V2 y V4 se
+ejecuten. Opciones, en orden de preferencia:
+
+1. **Perfil de datos demo separado.** Mover V2 y V4 a un `data.sql` que solo
+   cargue el perfil `dev`, y dejar en Flyway únicamente el esquema.
+2. **Marcar V2 y V4 como aplicadas** en producción antes de desplegar:
+   `flyway repair` o insertar sus filas en `flyway_schema_history` con
+   `success = true`. No borra nada, pero requiere acceso a la base.
+3. **`FLYWAY_BASELINE_ON_MIGRATE=true`** (el default actual) hace que Flyway
+   marque el esquema existente como baseline y **se salte V1–V21 completas**.
+   Eso deja la base sin las tablas nuevas: la aplicación no arranca con
+   `ddl-auto: validate`. **En producción debe ir en `false`.**
+
+La restricción es firme: no se lleva datos de local a producción y no se
+elimina nada de producción. Por eso la opción 1 es la correcta antes de
+desplegar.
+
+### Pasos
+
 1. **Desplegar el backend.** Aplica V13 y expone los endpoints de pago.
 
    ```bash
@@ -144,6 +175,9 @@ nuevos; el frontend necesita `/pago` para iniciar el cobro.
    export MP_URL_FRONTEND='https://enfoca-optica.web.app'
    ./desplegar-cloud-run.sh
    ```
+
+   El script fija `MP_USAR_SANDBOX=false`, `FLYWAY_BASELINE_ON_MIGRATE=false` y
+   `SERVER_ERROR_INCLUDE_MESSAGE=never`. No los sobrescribas en producción.
 
 2. **Obtener la URL de Cloud Run** y usarla como `MP_URL_BACKEND`.
 
