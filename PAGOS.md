@@ -136,32 +136,29 @@ nuevos; el frontend necesita `/pago` para iniciar el cobro.
 
 ### Antes del primer despliegue: revisar las migraciones de datos
 
-`origin/main` solo tiene V1–V8. Las migraciones V9–V21 viven en la rama de
-integración y **algunas escriben datos**, no solo esquema:
+`origin/main` solo tiene V1–V8. Las migraciones V9–V22 viven en la rama de
+integración. **V2 y V4 son idénticas en `main` y en la rama**, así que
+producción ya las ejecutó: los datos demo (`admin@miradasur.cl` / `demo1234`,
+`master@opticas.cl` / `master1234`) **ya existen en producción**. Flyway no las
+vuelve a correr, así que desplegar no agrega datos nuevos.
 
-| Migración | Qué escribe | Riesgo en producción |
+Lo que sí escriben las migraciones nuevas:
+
+| Migración | Qué escribe | Efecto en producción |
 |---|---|---|
-| `V2__datos_demo.sql` | 2 ópticas, 3 usuarios demo, clientes, productos | **Alto.** Crea datos de demostración con password `demo1234`. |
-| `V4__administrador_master.sql` | 1 usuario `master@opticas.cl` | **Alto.** Crea un master con password `master1234`. |
-| `V9__planes_suscripciones.sql` | 3 planes + suscripción PREMIUM a 2099 para cada óptica existente | **Medio.** Los planes son necesarios; las suscripciones a 2099 dejan a toda óptica existente como PREMIUM gratis. |
-| `V3`, `V6`, `V20`, `V21` | `UPDATE` de normalización y columnas nuevas | Bajo. Solo transforman datos existentes. |
+| `V9__planes_suscripciones.sql` | 3 planes + suscripción PREMIUM a 2099 para cada óptica existente | **Necesario.** Los planes son obligatorios; las suscripciones a 2099 dejan a toda óptica existente como PREMIUM sin cobro. |
+| `V20__limite_usuarios_optica.sql` | `max_usuarios = 3` en todas las ópticas | Deja a las ópticas PREMIUM limitadas a 3 usuarios. |
+| `V22__sincronizar_cupo_usuarios.sql` | `UPDATE` de `max_usuarios` según el plan activo | **Corrige** la inconsistencia que crean V9 y V20. Solo actualiza filas. |
+| `V3`, `V6`, `V21` | `UPDATE` de normalización y FK | Bajo. Solo transforman datos existentes. |
+| `V10`–`V19` | Nada: solo esquema | Sin riesgo. |
 
-Si producción ya tiene datos reales, **no** hay que dejar que V2 y V4 se
-ejecuten. Opciones, en orden de preferencia:
+Ninguna migración hace `DELETE`. La restricción de no borrar nada de producción
+se respeta.
 
-1. **Perfil de datos demo separado.** Mover V2 y V4 a un `data.sql` que solo
-   cargue el perfil `dev`, y dejar en Flyway únicamente el esquema.
-2. **Marcar V2 y V4 como aplicadas** en producción antes de desplegar:
-   `flyway repair` o insertar sus filas en `flyway_schema_history` con
-   `success = true`. No borra nada, pero requiere acceso a la base.
-3. **`FLYWAY_BASELINE_ON_MIGRATE=true`** (el default actual) hace que Flyway
-   marque el esquema existente como baseline y **se salte V1–V21 completas**.
-   Eso deja la base sin las tablas nuevas: la aplicación no arranca con
-   `ddl-auto: validate`. **En producción debe ir en `false`.**
-
-La restricción es firme: no se lleva datos de local a producción y no se
-elimina nada de producción. Por eso la opción 1 es la correcta antes de
-desplegar.
+**`FLYWAY_BASELINE_ON_MIGRATE` debe ir en `false` en producción.** Con `true`,
+Flyway marca el esquema existente como baseline y **se salta V1–V22 completas**:
+la base queda sin las tablas nuevas y la aplicación no arranca con
+`ddl-auto: validate`. El script de despliegue ya lo fuerza a `false`.
 
 ### Pasos
 
