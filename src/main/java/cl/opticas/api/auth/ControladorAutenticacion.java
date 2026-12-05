@@ -7,8 +7,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -89,6 +92,27 @@ public class ControladorAutenticacion {
     public ServicioAutenticacion.RespuestaLogin cambiarOptica(
             @Valid @RequestBody SolicitudCambioOptica solicitud) {
         return servicioAutenticacion.cambiarOptica(contextoOptica.actual(), solicitud.opticaId());
+    }
+
+    /**
+     * Cambio de contrasena del propio usuario. Sirve para cualquier rol,
+     * incluido el master, que no tiene optica y no puede usar el endpoint de
+     * administracion de usuarios.
+     */
+    @PutMapping("/password")
+    public ResponseEntity<Void> cambiarPassword(@Valid @RequestBody SolicitudCambioPassword solicitud) {
+        servicioAutenticacion.cambiarPasswordPropia(contextoOptica.actual(),
+                solicitud.passwordActual(), solicitud.passwordNueva());
+        return ResponseEntity.noContent().build();
+    }
+
+    public record SolicitudCambioPassword(
+            @NotBlank(message = "La contrasena actual es obligatoria")
+            String passwordActual,
+            @NotBlank(message = "La contrasena nueva es obligatoria")
+            @Size(min = 8, max = 72, message = "La contrasena debe tener al menos 8 caracteres")
+            String passwordNueva
+    ) {
     }
 
     public record SolicitudCambioOptica(

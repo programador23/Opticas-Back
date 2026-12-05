@@ -88,6 +88,32 @@ public class ServicioAutenticacion {
     }
 
     /**
+     * Cambia la contrasena del propio usuario. Exige la contrasena actual:
+     * un token robado no basta para apropiarse de la cuenta.
+     *
+     * <p>Es la unica via para el master, que no pertenece a ninguna optica y
+     * por lo tanto no puede usar el endpoint de administracion de usuarios.
+     */
+    @Transactional
+    public void cambiarPasswordPropia(UsuarioPrincipal principal, String passwordActual,
+                                      String passwordNueva) {
+        Usuario usuario = usuarioRepositorio.findById(principal.getId())
+                .orElseThrow(() -> ApiException.noEncontrado("Usuario no encontrado"));
+        if (!usuario.isActivo()) {
+            throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
+        }
+        if (!passwordEncoder.matches(passwordActual, usuario.getPasswordHash())) {
+            throw ApiException.solicitudInvalida("La contrasena actual no es correcta");
+        }
+        if (passwordEncoder.matches(passwordNueva, usuario.getPasswordHash())) {
+            throw ApiException.solicitudInvalida(
+                    "La contrasena nueva debe ser distinta de la actual");
+        }
+        usuario.setPasswordHash(passwordEncoder.encode(passwordNueva));
+        usuarioRepositorio.save(usuario);
+    }
+
+    /**
      * Resuelve el profesional de agenda del usuario. El vinculo vive en
      * profesionales_agenda.usuario_id: un usuario atiende con un profesional o
      * no atiende. El master nunca atiende.
