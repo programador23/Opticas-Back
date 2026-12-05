@@ -53,6 +53,14 @@ public class Optica {
     @Column(name = "logo_hash", length = 64)
     private String logoHash;
 
+    /**
+     * Tope de usuarios activos de la optica. Nulo significa ilimitado. Lo fija
+     * el plan contratado; mientras la rama de medios de pago no este fusionada,
+     * se administra directamente en la optica.
+     */
+    @Column(name = "max_usuarios")
+    private Integer maxUsuarios;
+
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn = LocalDateTime.now();
 
@@ -146,6 +154,14 @@ public class Optica {
 
     public void setLogoHash(String logoHash) {
         this.logoHash = logoHash;
+    }
+
+    public Integer getMaxUsuarios() {
+        return maxUsuarios;
+    }
+
+    public void setMaxUsuarios(Integer maxUsuarios) {
+        this.maxUsuarios = maxUsuarios;
     }
 
     /** Indica si la optica tiene un logo propio cargado. */

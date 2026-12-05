@@ -12,9 +12,22 @@ public record UsuarioDto(
         boolean activo,
         Long opticaId,
         String opticaNombre,
+        Long profesionalId,
+        String profesionalNombre,
+        /** Cuenta que creo la optica: no se puede eliminar. */
+        boolean administradorOriginal,
         LocalDateTime creadoEn
 ) {
     public static UsuarioDto de(Usuario usuario) {
+        return de(usuario, null, null, false);
+    }
+
+    public static UsuarioDto de(Usuario usuario, Long profesionalId, String profesionalNombre) {
+        return de(usuario, profesionalId, profesionalNombre, false);
+    }
+
+    public static UsuarioDto de(Usuario usuario, Long profesionalId, String profesionalNombre,
+                                boolean administradorOriginal) {
         return new UsuarioDto(
                 usuario.getId(),
                 usuario.getNombre(),
@@ -23,6 +36,9 @@ public record UsuarioDto(
                 usuario.isActivo(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getId(),
                 usuario.getOptica() == null ? null : usuario.getOptica().getNombre(),
+                profesionalId,
+                profesionalNombre,
+                administradorOriginal,
                 usuario.getCreadoEn()
         );
     }

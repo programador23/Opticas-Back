@@ -24,7 +24,15 @@ public class ControladorProfesionales {
     @GetMapping("/enlace")
     public ServicioOpticas.EnlaceAgenda enlace() { return opticas.enlace(contexto.opticaId()); }
     @GetMapping("/profesionales")
-    public List<ProfesionalDto> listar() { return servicio.listar(contexto.opticaId()); }
+    public List<ProfesionalDto> listar(@RequestParam(required = false) Long opticaId) {
+        // El master gestiona usuarios de cualquier optica sin tener una activa,
+        // asi que puede indicar la optica explicitamente.
+        if (opticaId != null) {
+            contexto.exigirMaster();
+            return servicio.listar(opticaId);
+        }
+        return servicio.listar(contexto.opticaId());
+    }
     @PostMapping("/profesionales")
     public ProfesionalDto crear(@Valid @RequestBody SolicitudProfesional solicitud) {
         contexto.exigirAdmin();
@@ -32,8 +40,26 @@ public class ControladorProfesionales {
     }
     @PutMapping("/profesionales/{id}")
     public ProfesionalDto actualizar(@PathVariable Long id, @Valid @RequestBody SolicitudProfesional solicitud) {
+        // El tecnologo solo puede editar su propio profesional; el admin, cualquiera.
+        if (contexto.actual().esTecnologo()) {
+            if (!id.equals(contexto.profesionalId())) {
+                throw cl.opticas.api.comun.ApiException.prohibido(
+                        "Solo puede modificar su propio horario");
+            }
+            return servicio.guardar(contexto.opticaId(), id, solicitud);
+        }
         contexto.exigirAdmin();
         return servicio.guardar(contexto.opticaId(), id, solicitud);
+    }
+
+    /**
+     * Borra el horario semanal del profesional. El profesional se conserva:
+     * mantiene sus citas y fichas, solo deja de ofrecer horas.
+     */
+    @DeleteMapping("/profesionales/{id}/horario")
+    public ServicioProfesionales.ResultadoEliminacion limpiarHorario(@PathVariable Long id) {
+        contexto.exigirAdmin();
+        return servicio.limpiarHorario(contexto.opticaId(), id);
     }
     @GetMapping("/disponibilidad")
     public List<String> disponibilidad(@RequestParam Long profesionalId,

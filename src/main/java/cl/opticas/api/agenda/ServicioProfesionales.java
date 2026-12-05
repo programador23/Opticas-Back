@@ -22,7 +22,8 @@ public class ServicioProfesionales {
     private final CitaRepositorio citas;
     private final OpticaRepositorio opticas;
 
-    public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas, OpticaRepositorio opticas) {
+    public ServicioProfesionales(ProfesionalRepositorio profesionales, CitaRepositorio citas,
+                                 OpticaRepositorio opticas) {
         this.profesionales = profesionales;
         this.citas = citas;
         this.opticas = opticas;
@@ -84,6 +85,28 @@ public class ServicioProfesionales {
                 .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
         if (activo && !p.isActivo()) throw ApiException.noEncontrado("Profesional no encontrado");
         return p;
+    }
+
+    /**
+     * Borra el horario semanal de un profesional sin eliminarlo. El profesional
+     * sigue existiendo (conserva sus citas y fichas) pero deja de ofrecer horas
+     * hasta que se le configure un horario nuevo.
+     */
+    @Transactional
+    public ResultadoEliminacion limpiarHorario(Long opticaId, Long id) {
+        bloquear(opticaId, false);
+        Profesional p = obtener(opticaId, id, false);
+        int bloques = p.getHorarios().size();
+        if (bloques == 0) {
+            return new ResultadoEliminacion(false, "El profesional no tiene horario configurado.");
+        }
+        p.getHorarios().clear();
+        profesionales.saveAndFlush(p);
+        return new ResultadoEliminacion(true,
+                "Horario eliminado (" + bloques + (bloques == 1 ? " bloque)." : " bloques)."));
+    }
+
+    public record ResultadoEliminacion(boolean eliminado, String mensaje) {
     }
 
     @Transactional(readOnly = true)

@@ -1,8 +1,11 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.agenda.Profesional;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
+import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -14,15 +17,21 @@ public class ServicioAutenticacion {
 
     private final UsuarioRepositorio usuarioRepositorio;
     private final OpticaRepositorio opticaRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
+    private final ServicioSuscripciones servicioSuscripciones;
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
                                  OpticaRepositorio opticaRepositorio,
+                                 ProfesionalRepositorio profesionalRepositorio,
+                                 ServicioSuscripciones servicioSuscripciones,
                                  PasswordEncoder passwordEncoder,
                                  ServicioJwt servicioJwt) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
+        this.servicioSuscripciones = servicioSuscripciones;
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
     }
@@ -42,14 +51,18 @@ public class ServicioAutenticacion {
         if (esMaster(usuario)) {
             // El master no pertenece a una optica: entra sin tenant y luego
             // elige una desde el selector.
-            return respuesta(UsuarioPrincipal.desde(usuario, null));
+            return respuesta(UsuarioPrincipal.desde(usuario, null, null));
         }
 
         Optica optica = usuario.getOptica();
         if (optica == null || !optica.isActiva()) {
             throw ApiException.prohibido("La optica se encuentra deshabilitada");
         }
-        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+        if (!servicioSuscripciones.puedeOperar(optica.getId())) {
+            throw ApiException.prohibido(
+                    "La suscripcion de la optica esta vencida. Contacte al administrador de la plataforma.");
+        }
+        return respuesta(principalDe(usuario, optica));
     }
 
     /**
@@ -71,7 +84,45 @@ public class ServicioAutenticacion {
         if (!optica.isActiva()) {
             throw ApiException.prohibido("La optica se encuentra deshabilitada");
         }
-        return respuesta(UsuarioPrincipal.desde(usuario, optica));
+        return respuesta(principalDe(usuario, optica));
+    }
+
+    /**
+     * Cambia la contrasena del propio usuario. Exige la contrasena actual:
+     * un token robado no basta para apropiarse de la cuenta.
+     *
+     * <p>Es la unica via para el master, que no pertenece a ninguna optica y
+     * por lo tanto no puede usar el endpoint de administracion de usuarios.
+     */
+    @Transactional
+    public void cambiarPasswordPropia(UsuarioPrincipal principal, String passwordActual,
+                                      String passwordNueva) {
+        Usuario usuario = usuarioRepositorio.findById(principal.getId())
+                .orElseThrow(() -> ApiException.noEncontrado("Usuario no encontrado"));
+        if (!usuario.isActivo()) {
+            throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
+        }
+        if (!passwordEncoder.matches(passwordActual, usuario.getPasswordHash())) {
+            throw ApiException.solicitudInvalida("La contrasena actual no es correcta");
+        }
+        if (passwordEncoder.matches(passwordNueva, usuario.getPasswordHash())) {
+            throw ApiException.solicitudInvalida(
+                    "La contrasena nueva debe ser distinta de la actual");
+        }
+        usuario.setPasswordHash(passwordEncoder.encode(passwordNueva));
+        usuarioRepositorio.save(usuario);
+    }
+
+    /**
+     * Resuelve el profesional de agenda del usuario. El vinculo vive en
+     * profesionales_agenda.usuario_id: un usuario atiende con un profesional o
+     * no atiende. El master nunca atiende.
+     */
+    private UsuarioPrincipal principalDe(Usuario usuario, Optica optica) {
+        Long profesionalId = profesionalRepositorio.findByUsuarioId(usuario.getId())
+                .map(Profesional::getId)
+                .orElse(null);
+        return UsuarioPrincipal.desde(usuario, optica, profesionalId);
     }
 
     private boolean esMaster(Usuario usuario) {
@@ -91,7 +142,8 @@ public class ServicioAutenticacion {
                         principal.getOpticaId(),
                         principal.getOpticaNombre(),
                         principal.getOpticaColor(),
-                        principal.getOpticaLogoHash()
+                        principal.getOpticaLogoHash(),
+                        principal.getProfesionalId()
                 )
         );
     }
@@ -101,7 +153,7 @@ public class ServicioAutenticacion {
 
     public record DatosSesion(Long usuarioId, String nombre, String email, String rol,
                               Long opticaId, String opticaNombre, String opticaColor,
-                              String opticaLogoHash) {
+                              String opticaLogoHash, Long profesionalId) {
     }
 
     public record RespuestaLogin(String token, String tipo, long expiraEnSegundos, DatosSesion sesion) {

@@ -13,6 +13,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.NoHandlerFoundException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -68,6 +70,16 @@ public class ManejadorErrores {
     public ResponseEntity<ErrorRespuesta> manejarAutenticacion(AuthenticationException ex,
                                                                HttpServletRequest request) {
         return construir(HttpStatus.UNAUTHORIZED, "Credenciales invalidas", request, null);
+    }
+
+    /**
+     * Una ruta inexistente es un 404, no un fallo del servidor. Sin este
+     * manejador el {@code @ExceptionHandler(Exception.class)} la captura y la
+     * reporta como 500, lo que ensucia los logs y confunde al cliente.
+     */
+    @ExceptionHandler({NoHandlerFoundException.class, NoResourceFoundException.class})
+    public ResponseEntity<ErrorRespuesta> manejarNoEncontrado(Exception ex, HttpServletRequest request) {
+        return construir(HttpStatus.NOT_FOUND, "El recurso solicitado no existe", request, null);
     }
 
     @ExceptionHandler(Exception.class)

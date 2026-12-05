@@ -1,5 +1,6 @@
 package cl.opticas.api.auth;
 
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -11,6 +12,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ContextoOptica {
+
+    private final ProfesionalRepositorio profesionalRepositorio;
+
+    public ContextoOptica(ProfesionalRepositorio profesionalRepositorio) {
+        this.profesionalRepositorio = profesionalRepositorio;
+    }
 
     public UsuarioPrincipal actual() {
         Authentication autenticacion = SecurityContextHolder.getContext().getAuthentication();
@@ -38,6 +45,53 @@ public class ContextoOptica {
         if (!principal.esAdmin() && !principal.esMaster()) {
             throw ApiException.prohibido("Esta operacion requiere rol ADMIN_OPTICA");
         }
+    }
+
+    /**
+     * Permite al administrador de la optica y al tecnologo. Se usa en las
+     * pantallas que ambos comparten: agenda y libro de recetas.
+     */
+    public void exigirOperador() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esMaster() && !principal.esTecnologo()) {
+            throw ApiException.prohibido("Esta operacion requiere rol ADMIN_OPTICA o TECNOLOGO");
+        }
+    }
+
+    /**
+     * Acceso al contenido clinico. El master queda fuera a proposito: es
+     * administrador de plataforma, no profesional de la salud, y la ficha
+     * clinica es reservada (Ley 20.584 art. 13). Tampoco tiene base de
+     * licitud para tratar datos sensibles de salud (Ley 21.719 art. 2 y
+     * 14 quater sobre minimizacion).
+     */
+    public void exigirClinico() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esTecnologo()) {
+            throw ApiException.prohibido(
+                    "La ficha clinica solo la consulta el personal que atiende al paciente");
+        }
+    }
+
+    /**
+     * Id del profesional de agenda del usuario autenticado. Se resuelve desde
+     * la base (profesionales_agenda.usuario_id) y no desde el token: si el
+     * administrador vincula o desvincula al usuario, el cambio aplica de
+     * inmediato sin esperar a que caduque la sesion.
+     */
+    public Long profesionalId() {
+        Long profesionalId = profesionalIdOpcional();
+        if (profesionalId == null) {
+            throw ApiException.prohibido("El usuario no tiene un profesional asociado");
+        }
+        return profesionalId;
+    }
+
+    /** Profesional del usuario actual, o nulo si no atiende pacientes. */
+    public Long profesionalIdOpcional() {
+        return profesionalRepositorio.findByUsuarioId(actual().getId())
+                .map(profesional -> profesional.getId())
+                .orElse(null);
     }
 
     public void exigirMaster() {

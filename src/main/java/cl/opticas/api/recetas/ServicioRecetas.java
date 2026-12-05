@@ -1,10 +1,14 @@
 package cl.opticas.api.recetas;
 
+import cl.opticas.api.agenda.Profesional;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.EstadoReceta;
 import cl.opticas.api.comun.Rut;
+import cl.opticas.api.comun.TipoCorrelativo;
+import cl.opticas.api.correlativos.ServicioCorrelativos;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.recetas.dto.FiltroLibroRecetas;
@@ -33,13 +37,79 @@ public class ServicioRecetas {
     private final RecetaRepositorio recetaRepositorio;
     private final ClienteRepositorio clienteRepositorio;
     private final OpticaRepositorio opticaRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
+    private final ServicioCorrelativos correlativos;
 
     public ServicioRecetas(RecetaRepositorio recetaRepositorio,
                            ClienteRepositorio clienteRepositorio,
-                           OpticaRepositorio opticaRepositorio) {
+                           OpticaRepositorio opticaRepositorio,
+                           ProfesionalRepositorio profesionalRepositorio,
+                           ServicioCorrelativos correlativos) {
         this.recetaRepositorio = recetaRepositorio;
         this.clienteRepositorio = clienteRepositorio;
         this.opticaRepositorio = opticaRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
+        this.correlativos = correlativos;
+    }
+
+    /** Nombre del profesional, para filtrar el libro del tecnologo. */
+    @Transactional(readOnly = true)
+    public String nombreProfesional(Long opticaId, Long profesionalId) {
+        return profesionalRepositorio.findByIdAndOpticaId(profesionalId, opticaId)
+                .map(Profesional::getNombre)
+                .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+    }
+
+    /**
+     * Registra una receta completa (con folio) emitida por el tecnologo.
+     * A diferencia del flujo de meson, no pasa por BORRADOR: el tecnologo
+     * atiende al paciente y emite la receta en el mismo acto.
+     *
+     * <p>El profesional emisor se toma del token, no del cuerpo: un tecnologo
+     * no puede emitir recetas a nombre de otro.
+     */
+    @Transactional
+    public RecetaDto emitir(Long opticaId, Long profesionalId, SolicitudReceta solicitud) {
+        Profesional profesional = profesionalRepositorio
+                .findByIdAndOpticaId(profesionalId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Profesional no encontrado"));
+
+        Cliente cliente = clienteRepositorio
+                .findByIdAndOpticaId(solicitud.clienteId(), opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
+
+        if (solicitud.profesionalRut() != null && !solicitud.profesionalRut().isBlank()
+                && !Rut.esValido(solicitud.profesionalRut())) {
+            throw ApiException.solicitudInvalida("El RUT del profesional no es valido");
+        }
+        ValidacionReceta.validar(solicitud);
+
+        Receta receta = new Receta();
+        receta.setOpticaId(opticaId);
+        receta.setClienteId(cliente.getId());
+        receta.setAtencionId(solicitud.atencionId());
+        receta.setFechaEmision(solicitud.fechaEmision());
+        receta.setFechaDespacho(solicitud.fechaDespacho() == null
+                ? LocalDate.now() : solicitud.fechaDespacho());
+        // El emisor siempre es el profesional del token.
+        receta.setProfesionalNombre(profesional.getNombre());
+        receta.setProfesionalRut(Rut.normalizar(solicitud.profesionalRut()));
+        receta.setTipoUso(solicitud.tipoUso().name());
+        receta.setOdEsfera(solicitud.odEsfera());
+        receta.setOdCilindro(solicitud.odCilindro());
+        receta.setOdEje(solicitud.odEje());
+        receta.setOdAdicion(solicitud.odAdicion());
+        receta.setOdDp(solicitud.odDp());
+        receta.setOdAltura(solicitud.odAltura());
+        receta.setOiEsfera(solicitud.oiEsfera());
+        receta.setOiCilindro(solicitud.oiCilindro());
+        receta.setOiEje(solicitud.oiEje());
+        receta.setOiAdicion(solicitud.oiAdicion());
+        receta.setOiDp(solicitud.oiDp());
+        receta.setOiAltura(solicitud.oiAltura());
+        receta.setEstado(EstadoReceta.VIGENTE.name());
+        receta.setFolioLibro(correlativos.siguiente(opticaId, TipoCorrelativo.FOLIO_LIBRO));
+        return RecetaDto.de(recetaRepositorio.save(receta), cliente);
     }
 
     /**
@@ -61,6 +131,7 @@ public class ServicioRecetas {
         Receta receta = new Receta();
         receta.setOpticaId(opticaId);
         receta.setClienteId(cliente.getId());
+        receta.setAtencionId(solicitud.atencionId());
         receta.setFechaEmision(solicitud.fechaEmision());
         receta.setFechaDespacho(solicitud.fechaDespacho() == null ? LocalDate.now() : solicitud.fechaDespacho());
         receta.setProfesionalNombre(solicitud.profesionalNombre().trim());
@@ -118,14 +189,32 @@ public class ServicioRecetas {
     /** Libro de Recetas: solo registros con folio (VIGENTE / ANULADA). */
     @Transactional(readOnly = true)
     public Page<RecetaDto> libro(Long opticaId, FiltroLibroRecetas filtro, Pageable pageable) {
-        Page<Receta> pagina = recetaRepositorio.findAll(especificacion(opticaId, filtro), pageable);
+        return libro(opticaId, filtro, pageable, null);
+    }
+
+    /**
+     * Libro filtrado por profesional. El tecnologo solo ve las recetas que
+     * emitio el, no las del resto de la optica.
+     */
+    @Transactional(readOnly = true)
+    public Page<RecetaDto> libro(Long opticaId, FiltroLibroRecetas filtro, Pageable pageable,
+                                 String profesionalNombre) {
+        Page<Receta> pagina = recetaRepositorio.findAll(
+                especificacion(opticaId, filtro, profesionalNombre), pageable);
         Map<Long, Cliente> clientes = cargarClientes(pagina.getContent());
         return pagina.map(receta -> RecetaDto.de(receta, clientes.get(receta.getClienteId())));
     }
 
     @Transactional(readOnly = true)
     public List<RecetaDto> libroCompleto(Long opticaId, FiltroLibroRecetas filtro) {
-        List<Receta> recetas = recetaRepositorio.findAll(especificacion(opticaId, filtro));
+        return libroCompleto(opticaId, filtro, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RecetaDto> libroCompleto(Long opticaId, FiltroLibroRecetas filtro,
+                                         String profesionalNombre) {
+        List<Receta> recetas = recetaRepositorio.findAll(
+                especificacion(opticaId, filtro, profesionalNombre));
         return mapear(recetas);
     }
 
@@ -178,10 +267,25 @@ public class ServicioRecetas {
     }
 
     private Specification<Receta> especificacion(Long opticaId, FiltroLibroRecetas filtro) {
+        return especificacion(opticaId, filtro, null);
+    }
+
+    /**
+     * @param profesionalNombre cuando no es nulo, limita el libro a las recetas
+     *                          emitidas por ese profesional. Es el filtro que
+     *                          usa el tecnologo para ver solo sus pacientes.
+     */
+    private Specification<Receta> especificacion(Long opticaId, FiltroLibroRecetas filtro,
+                                                 String profesionalNombre) {
         return (root, query, cb) -> {
             List<Predicate> condiciones = new ArrayList<>();
             condiciones.add(cb.equal(root.get("opticaId"), opticaId));
             condiciones.add(cb.notEqual(root.get("estado"), EstadoReceta.BORRADOR.name()));
+
+            if (profesionalNombre != null && !profesionalNombre.isBlank()) {
+                condiciones.add(cb.equal(cb.lower(cb.trim(root.get("profesionalNombre"))),
+                        profesionalNombre.trim().toLowerCase()));
+            }
 
             if (filtro != null) {
                 if (filtro.folio() != null) {

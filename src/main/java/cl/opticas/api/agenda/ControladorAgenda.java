@@ -35,29 +35,50 @@ public class ControladorAgenda {
     public List<CitaDto> delDia(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @RequestParam(required = false) String profesional) {
-        return servicioAgenda.delDia(contextoOptica.opticaId(), fecha, profesional);
+        contextoOptica.exigirOperador();
+        return servicioAgenda.delDia(contextoOptica.opticaId(), fecha,
+                profesionalDelUsuario(profesional));
     }
 
     @GetMapping("/semana")
     public List<CitaDto> deSemana(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) String profesional) {
-        return servicioAgenda.deSemana(contextoOptica.opticaId(), desde, profesional);
+        contextoOptica.exigirOperador();
+        return servicioAgenda.deSemana(contextoOptica.opticaId(), desde,
+                profesionalDelUsuario(profesional));
     }
 
     @PostMapping
     public CitaDto crear(@Valid @RequestBody SolicitudCita solicitud) {
+        contextoOptica.exigirOperador();
         return servicioAgenda.crear(contextoOptica.opticaId(), solicitud);
     }
 
     @PutMapping("/{id}")
     public CitaDto actualizar(@PathVariable Long id, @Valid @RequestBody SolicitudCita solicitud) {
+        contextoOptica.exigirOperador();
         return servicioAgenda.actualizar(id, contextoOptica.opticaId(), solicitud);
     }
 
     @PatchMapping("/{id}/estado")
     public CitaDto cambiarEstado(@PathVariable Long id, @RequestBody CambioEstadoCita solicitud) {
+        contextoOptica.exigirOperador();
         return servicioAgenda.cambiarEstado(id, contextoOptica.opticaId(), solicitud.estado());
+    }
+
+    /**
+     * El tecnologo solo ve su propia agenda: se ignora el filtro que envie el
+     * cliente y se usa el profesional del token. El administrador ve toda la
+     * optica aunque tambien atienda pacientes: su rol es administrar, y el
+     * profesional propio solo sirve para firmar fichas y recetas.
+     */
+    private String profesionalDelUsuario(String filtroSolicitado) {
+        if (contextoOptica.actual().esTecnologo()) {
+            return servicioAgenda.nombreProfesional(contextoOptica.opticaId(),
+                    contextoOptica.profesionalId());
+        }
+        return filtroSolicitado;
     }
 
     public record CambioEstadoCita(EstadoCita estado) {

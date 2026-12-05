@@ -6,8 +6,11 @@ REM Uso (desde cualquier carpeta):
 REM   desplegar-cloud-run.cmd
 REM
 REM Antes de ejecutar, definir las variables de entorno (o editar abajo):
-REM   DB_PASSWORD  -> password real del usuario "opticas" en Cloud SQL
-REM   JWT_SECRET   -> clave de al menos 32 bytes
+REM   DB_PASSWORD       -> password real del usuario "opticas" en Cloud SQL
+REM   JWT_SECRET        -> clave de al menos 64 caracteres (HS512)
+REM   MP_ACCESS_TOKEN   -> access token de Mercado Pago (sin el: modo simulado)
+REM   MP_WEBHOOK_SECRET -> secreto del panel de webhooks (sin el: webhook 403)
+REM   MP_URL_BACKEND    -> URL de Cloud Run; sin ella no hay webhook
 REM
 REM El script se ubica siempre en la carpeta del proyecto, para que
 REM "--source ." apunte al backend y no a la carpeta personal.
@@ -44,6 +47,7 @@ echo.
 
 REM El delimitador ^@^ evita que las comas de CORS_ORIGINS se interpreten
 REM como separador de variables.
+REM MP_USAR_SANDBOX debe quedar en false con credenciales y vendedor reales.
 call gcloud run deploy %SERVICIO% ^
   --source . ^
   --project %PROYECTO% ^
@@ -51,7 +55,7 @@ call gcloud run deploy %SERVICIO% ^
   --platform managed ^
   --allow-unauthenticated ^
   --add-cloudsql-instances %INSTANCIA% ^
-  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://%PROYECTO%.web.app,http://localhost:5173" ^
+  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://%PROYECTO%.web.app,http://localhost:5173@MP_ACCESS_TOKEN=%MP_ACCESS_TOKEN%@MP_WEBHOOK_SECRET=%MP_WEBHOOK_SECRET%@MP_URL_FRONTEND=https://%PROYECTO%.web.app@MP_URL_BACKEND=%MP_URL_BACKEND%@MP_USAR_SANDBOX=false@FLYWAY_BASELINE_ON_MIGRATE=false@SERVER_ERROR_INCLUDE_MESSAGE=never" ^
   --memory 1Gi ^
   --cpu 1 ^
   --timeout 300 ^
