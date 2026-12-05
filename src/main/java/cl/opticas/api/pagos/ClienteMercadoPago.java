@@ -106,7 +106,7 @@ public class ClienteMercadoPago {
 
             JsonNode nodo = objectMapper.readTree(respuesta);
             String id = nodo.path("id").asText(null);
-            String url = nodo.path("init_point").asText(null);
+            String url = urlCheckout(nodo);
             if (id == null || url == null) {
                 throw ApiException.solicitudInvalida(
                         "Mercado Pago no devolvio una preferencia valida");
@@ -128,6 +128,24 @@ public class ClienteMercadoPago {
     /** Mercado Pago solo acepta URLs HTTPS en back_urls y notification_url. */
     private static boolean esHttps(String url) {
         return url != null && url.toLowerCase().startsWith("https://");
+    }
+
+    /**
+     * Elige la URL del checkout. Con un vendedor de prueba hay que usar
+     * sandbox_init_point: el init_point de produccion rechaza a los
+     * compradores de prueba con "No puedes pagar con un e-mail corporativo
+     * de Mercado Libre". Si sandbox no viene en la respuesta se usa
+     * init_point como respaldo.
+     */
+    String urlCheckout(JsonNode nodo) {
+        if (configuracion.usarSandbox()) {
+            String sandbox = nodo.path("sandbox_init_point").asText(null);
+            if (sandbox != null && !sandbox.isBlank()) {
+                return sandbox;
+            }
+            registro.warn("Mercado Pago no devolvio sandbox_init_point; se usa init_point");
+        }
+        return nodo.path("init_point").asText(null);
     }
 
     /** Consulta un pago por su id en Mercado Pago. */

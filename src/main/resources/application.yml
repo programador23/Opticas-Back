@@ -77,6 +77,10 @@ app:
     # URL publica del backend, solo para el webhook. En desarrollo apunta al
     # tunel (ngrok/cloudflared); en produccion a Cloud Run. Vacia = sin webhook.
     url-backend: ${MP_URL_BACKEND:}
+    # Fuerza el checkout de sandbox. Obligatorio cuando el vendedor es un
+    # usuario de prueba: el checkout de produccion rechaza a los compradores
+    # de prueba. En produccion real debe quedar en false.
+    usar-sandbox: ${MP_USAR_SANDBOX:false}
 
 management:
   endpoints:

@@ -54,6 +54,7 @@ red, reintento perdido), ese `GET` consulta Mercado Pago y reconcilia el estado.
 | `MP_URL_FRONTEND` | No | Origen público del frontend. Se usa en `back_urls`. Default `http://localhost:5173`. |
 | `MP_URL_BACKEND` | No | URL pública del backend, solo para `notification_url`. Vacía = sin webhook. |
 | `MP_URL_BASE` | No | Default `https://api.mercadopago.com`. |
+| `MP_USAR_SANDBOX` | No | `true` fuerza el checkout de sandbox. **Obligatorio cuando el vendedor es un usuario de prueba.** Default `false`. |
 
 ### Dónde se obtiene cada credencial
 
@@ -105,6 +106,19 @@ curl -X POST https://api.mercadopago.com/users/test_user \
   -H "Content-Type: application/json" \
   -d '{"site_id":"MLC","description":"comprador de prueba"}'
 ```
+
+### `MP_USAR_SANDBOX`
+
+Cuando el vendedor es un usuario de prueba hay que activar `MP_USAR_SANDBOX=true`.
+Sin esa variable el backend devuelve el `init_point` de **producción**, y el
+checkout de producción rechaza a los compradores de prueba con *"No puedes pagar
+con un e-mail corporativo de Mercado Libre"*.
+
+Con `MP_USAR_SANDBOX=true` el backend devuelve `sandbox_init_point`
+(`https://sandbox.mercadopago.cl/...`), que sí acepta compradores de prueba.
+
+En producción real, con credenciales de producción y un vendedor real, debe
+quedar en `false` (o sin definir).
 
 | Tarjeta | Número | Resultado |
 |---|---|---|
