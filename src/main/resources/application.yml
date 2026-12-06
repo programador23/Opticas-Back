@@ -63,6 +63,14 @@ app:
     # publica (NAT de oficina).
     max-intentos-ip: ${LOGIN_MAX_INTENTOS_IP:30}
     ventana-minutos: ${LOGIN_VENTANA_MINUTOS:15}
+  cotizacion:
+    # Una cotizacion es una oferta de precio: si el cliente no vuelve en este
+    # plazo, se elimina. 24 h por defecto.
+    horas-vigencia: ${COTIZACION_HORAS_VIGENCIA:24}
+    # Cada cuanto corre el barrido. 1 hora por defecto.
+    barrido-ms: ${COTIZACION_BARRIDO_MS:3600000}
+    # Espera antes del primer barrido: no borrar nada mientras la app arranca.
+    barrido-inicial-ms: ${COTIZACION_BARRIDO_INICIAL_MS:60000}
   google:
     # Client ID de Google Cloud Console (OAuth 2.0 > Web application).
     # Vacio = el boton de Google no aparece y el endpoint responde 400.

@@ -59,6 +59,14 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
             ORDER BY o.fechaPrometida NULLS LAST, o.numeroOrden
             """)
     List<Orden> activas(@Param("opticaId") Long opticaId);
+
+    /** Cotizaciones creadas antes del limite, candidatas a eliminarse. */
+    @Query("""
+            SELECT o FROM Orden o
+            WHERE o.estado = 'COTIZACION'
+              AND o.creadoEn < :limite
+            """)
+    List<Orden> cotizacionesVencidas(@Param("limite") LocalDateTime limite);
     @Modifying
     @Query("DELETE FROM Orden o WHERE o.opticaId = :opticaId")
     void deleteByOpticaId(@Param("opticaId") Long opticaId);

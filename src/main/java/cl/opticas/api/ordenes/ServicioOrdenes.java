@@ -144,6 +144,31 @@ public class ServicioOrdenes {
         return mapear(ordenRepositorio.activas(opticaId));
     }
 
+    /**
+     * Elimina las cotizaciones vencidas. Una cotizacion es una oferta de
+     * precio: si el cliente no volvio en 24 horas, los precios ya no sirven y
+     * solo ensucian el tablero.
+     *
+     * <p>Solo borra cotizaciones sin pagos: si alguien abono algo, la orden es
+     * una venta en curso y se conserva.
+     *
+     * @return cuantas se eliminaron
+     */
+    @Transactional
+    public int eliminarCotizacionesVencidas(int horasVigencia) {
+        LocalDateTime limite = LocalDateTime.now().minusHours(horasVigencia);
+        List<Orden> vencidas = ordenRepositorio.cotizacionesVencidas(limite);
+        int eliminadas = 0;
+        for (Orden orden : vencidas) {
+            if (ordenRepositorio.totalPagado(orden.getId()) > 0) {
+                continue;
+            }
+            ordenRepositorio.delete(orden);
+            eliminadas++;
+        }
+        return eliminadas;
+    }
+
     /** Cambia el estado de taller validando saldo cero antes de ENTREGADO. */
     @Transactional
     public OrdenDto cambiarEstado(Long id, Long opticaId, EstadoOrden nuevoEstado) {
@@ -159,8 +184,16 @@ public class ServicioOrdenes {
         if (orden.getEstado() == nuevoEstado) {
             return obtener(id, opticaId);
         }
-        if (nuevoEstado == EstadoOrden.COTIZACION) {
-            throw ApiException.solicitudInvalida("No es posible volver a COTIZACION");
+        if (TransicionesOrden.esFinal(orden.getEstado())) {
+            throw ApiException.conflicto(
+                    "La orden ya esta " + orden.getEstado().name().toLowerCase()
+                            + " y no admite mas cambios");
+        }
+        if (!TransicionesOrden.esPermitida(orden.getEstado(), nuevoEstado)) {
+            throw ApiException.conflicto(
+                    "No se puede pasar de " + orden.getEstado().name() + " a " + nuevoEstado.name()
+                            + ". Los estados permitidos son: "
+                            + TransicionesOrden.permitidos(orden.getEstado()));
         }
         if (nuevoEstado == EstadoOrden.ENTREGADO) {
             long saldo = orden.getTotalClp() - ordenRepositorio.totalPagado(orden.getId());
@@ -188,6 +221,12 @@ public class ServicioOrdenes {
 
         if (orden.getEstado() == EstadoOrden.ANULADA) {
             throw ApiException.conflicto("La orden esta anulada");
+        }
+        if (orden.getEstado() == EstadoOrden.COTIZACION) {
+            // Una cotizacion es una oferta de precio: se cobra confirmando la
+            // venta en el meson, que asigna folio y descuenta stock.
+            throw ApiException.conflicto(
+                    "Una cotizacion no se cobra. Confirme la venta desde el meson.");
         }
         if (solicitud == null || solicitud.montoClp() <= 0) {
             throw ApiException.solicitudInvalida("El monto del pago debe ser mayor a cero");
