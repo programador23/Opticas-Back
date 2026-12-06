@@ -1,4 +1,4 @@
-﻿-- =====================================================================
+-- =====================================================================
 -- Vencimiento de la cotizacion.
 --
 -- Una cotizacion es una oferta de precio, no una venta: si el cliente no

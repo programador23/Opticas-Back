@@ -1,4 +1,4 @@
-﻿package cl.opticas.api.ordenes;
+package cl.opticas.api.ordenes;
 
 import cl.opticas.api.comun.EstadoOrden;
 
