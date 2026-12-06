@@ -1,6 +1,9 @@
 package cl.opticas.api.suscripciones;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -18,4 +21,7 @@ public interface SuscripcionRepositorio extends JpaRepository<Suscripcion, Long>
     List<Suscripcion> findAllByOrderByCreadaEnDesc();
 
     List<Suscripcion> findByEstadoOrderByCreadaEnDesc(EstadoSuscripcion estado);
+    @Modifying
+    @Query("DELETE FROM Suscripcion s WHERE s.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

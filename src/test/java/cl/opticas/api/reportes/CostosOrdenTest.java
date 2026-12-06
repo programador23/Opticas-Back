@@ -40,7 +40,7 @@ class CostosOrdenTest {
     private final ServicioReportes servicio = new ServicioReportes(ordenes, clientes);
     private final ExportadorReporteMargenes exportador = new ExportadorReporteMargenes();
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ControladorReportes(
-            servicio, exportador, mock(OpticaRepositorio.class), new ContextoOptica(mock(cl.opticas.api.agenda.ProfesionalRepositorio.class))))
+            servicio, exportador, mock(OpticaRepositorio.class), new ContextoOptica(mock(cl.opticas.api.agenda.ProfesionalRepositorio.class), mock(cl.opticas.api.usuarios.UsuarioRepositorio.class), mock(cl.opticas.api.sucursales.SucursalRepositorio.class))))
             .setControllerAdvice(new ManejadorErrores()).build();
     private Orden orden;
 

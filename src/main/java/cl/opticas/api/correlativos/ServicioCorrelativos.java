@@ -21,9 +21,9 @@ public class ServicioCorrelativos {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public long siguiente(Long opticaId, TipoCorrelativo tipo) {
-        correlativoRepositorio.asegurar(opticaId, tipo.name());
-        Correlativo correlativo = correlativoRepositorio.bloquearParaActualizar(opticaId, tipo.name())
+    public long siguiente(Long sucursalId, TipoCorrelativo tipo) {
+        correlativoRepositorio.asegurar(sucursalId, tipo.name());
+        Correlativo correlativo = correlativoRepositorio.bloquearParaActualizar(sucursalId, tipo.name())
                 .orElseThrow(() -> ApiException.noEncontrado("No se pudo obtener el correlativo " + tipo));
         long siguiente = correlativo.getUltimoFolio() + 1;
         correlativo.setUltimoFolio(siguiente);

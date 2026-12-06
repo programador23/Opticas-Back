@@ -81,7 +81,7 @@ class ServicioAgendaTest {
 
     @Test
     void reservaPublicaValidaYDevuelveSoloDatosDelTurno() {
-        var resultado = agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        var resultado = agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Paciente", "12.345.678-5", "123456789"));
         assertEquals(fecha.atTime(9, 0), resultado.inicio());
         assertEquals(fecha.atTime(9, 30), resultado.fin());
@@ -97,14 +97,14 @@ class ServicioAgendaTest {
     @NullAndEmptySource
     @ValueSource(strings = {"   "})
     void reservaSinRutLoGuardaComoNull(String rut) {
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Paciente", rut, "123456789"));
         verify(citas).save(argThat(c -> c.getPacienteRut() == null));
     }
 
     @Test
     void reservaConRutInvalidoSeRechaza() {
-        assertThrows(ApiException.class, () -> agenda.reservar(10L,
+        assertThrows(ApiException.class, () -> agenda.reservar(10L, 1L,
                 new SolicitudReservaPublica(1L, fecha, "09:00", "Paciente", "12345678-9", "123456789")));
         verify(citas, never()).save(any());
     }
@@ -113,7 +113,7 @@ class ServicioAgendaTest {
     void reservaConRutNuevoCreaElPacienteYLoVinculaALaCita() {
         when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.empty());
 
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Paciente Nuevo", "12.345.678-5", "123456789"));
 
         verify(clientes).save(argThat(c -> c.getRut().equals("12345678-5")
@@ -132,7 +132,7 @@ class ServicioAgendaTest {
         existente.setTelefonoWhatsapp("56911111111");
         when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.of(existente));
 
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Otro Nombre", "12.345.678-5", "56999999999"));
 
         verify(clientes, never()).save(any());
@@ -148,7 +148,7 @@ class ServicioAgendaTest {
         existente.setNombreCompleto("Paciente Original");
         when(clientes.findByOpticaIdAndRut(10L, "12345678-5")).thenReturn(Optional.of(existente));
 
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Paciente Original", "12.345.678-5", "56999999999"));
 
         verify(clientes).save(argThat(c -> "56999999999".equals(c.getTelefonoWhatsapp())));
@@ -156,7 +156,7 @@ class ServicioAgendaTest {
 
     @Test
     void reservaSinRutNoCreaPaciente() {
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00",
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00",
                 "Paciente", null, "123456789"));
 
         verify(clientes, never()).save(any());
@@ -172,7 +172,7 @@ class ServicioAgendaTest {
         when(opticas.findById(20L)).thenReturn(Optional.of(inactiva));
         when(opticas.bloquear(20L)).thenReturn(Optional.of(inactiva));
         assertThrows(ApiException.class, () -> profesionales.info(20L));
-        assertThrows(ApiException.class, () -> agenda.reservar(20L,
+        assertThrows(ApiException.class, () -> agenda.reservar(20L, 1L,
                 new SolicitudReservaPublica(1L, fecha, "09:00", "P", "12345678-5", "1")));
         verify(citas, never()).save(any());
     }
@@ -181,12 +181,12 @@ class ServicioAgendaTest {
     void internoResuelveNombreEnServidorYValidaReferenciaTenant() {
         var solicitud = new SolicitudCita(999L, "P", null, null, "Falso", null,
                 fecha.atTime(9, 0), fecha.atTime(9, 30), null, null, 1L);
-        assertThrows(ApiException.class, () -> agenda.crear(10L, solicitud));
+        assertThrows(ApiException.class, () -> agenda.crear(10L, 1L, solicitud));
         verify(citas, never()).save(any());
         var correcta = new SolicitudCita(null, "P", null, null, "Falso", null,
                 fecha.atTime(9, 0), fecha.atTime(9, 30), null, null, 1L);
         when(citas.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        assertEquals("Ana", agenda.crear(10L, correcta).profesionalNombre());
+        assertEquals("Ana", agenda.crear(10L, 1L, correcta).profesionalNombre());
     }
 
     @Test
@@ -235,7 +235,7 @@ class ServicioAgendaTest {
 
     @Test
     void bloqueaOpticaAntesDeComprobarYGuardar() {
-        agenda.reservar(10L, new SolicitudReservaPublica(1L, fecha, "09:00", "P", "12345678-5", "1"));
+        agenda.reservar(10L, 1L, new SolicitudReservaPublica(1L, fecha, "09:00", "P", "12345678-5", "1"));
         var orden = inOrder(opticas, repositorio, citas);
         orden.verify(opticas).bloquear(10L);
         orden.verify(repositorio).findByIdAndOpticaId(1L, 10L);

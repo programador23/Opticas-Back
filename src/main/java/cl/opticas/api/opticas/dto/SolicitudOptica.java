@@ -35,13 +35,18 @@ public record SolicitudOptica(
         @Size(max = 120)
         String administradorNombre,
 
-        @NotBlank(message = "El correo del administrador es obligatorio")
         @Email(message = "El correo del administrador no tiene un formato valido")
         @Size(max = 150)
         String administradorEmail,
 
-        @NotBlank(message = "La contrasena del administrador es obligatoria")
         @Size(min = 8, max = 72, message = "La contrasena debe tener al menos 8 caracteres")
-        String administradorPassword
+        String administradorPassword,
+
+        /**
+         * ID token de Google. Si viene, la cuenta se crea vinculada a Google y
+         * la contrasena es opcional: el administrador entra con su cuenta de
+         * Google en vez de una clave local.
+         */
+        String googleIdToken
 ) {
 }

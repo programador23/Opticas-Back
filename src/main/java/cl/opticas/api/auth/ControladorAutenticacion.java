@@ -58,6 +58,20 @@ public class ControladorAutenticacion {
     }
 
     /**
+     * Login con Google. El frontend envia el ID token que entrega Google
+     * Sign-In; el backend lo verifica y emite el mismo JWT que el login normal.
+     */
+    @PostMapping("/google")
+    public ServicioAutenticacion.RespuestaLogin loginConGoogle(
+            @Valid @RequestBody SolicitudGoogle solicitud,
+            HttpServletRequest peticion) {
+        ServicioAutenticacion.RespuestaLogin respuesta =
+                servicioAutenticacion.loginConGoogle(solicitud.idToken());
+        servicioAuditoria.registrarLogin(respuesta.sesion().email(), true, respuesta.sesion(), peticion);
+        return respuesta;
+    }
+
+    /**
      * IP del cliente. Detras de un proxy (Cloud Run, Firebase Hosting) la IP
      * real viene en X-Forwarded-For; se toma la primera de la lista.
      */
@@ -118,6 +132,12 @@ public class ControladorAutenticacion {
     public record SolicitudCambioOptica(
             @NotNull(message = "Debe indicar la optica")
             Long opticaId
+    ) {
+    }
+
+    public record SolicitudGoogle(
+            @NotBlank(message = "Falta el token de Google")
+            String idToken
     ) {
     }
 

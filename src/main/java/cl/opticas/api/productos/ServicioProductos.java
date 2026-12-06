@@ -55,9 +55,10 @@ public class ServicioProductos {
     }
 
     @Transactional
-    public ProductoDto crear(Long opticaId, SolicitudProducto solicitud) {
+    public ProductoDto crear(Long opticaId, Long sucursalId, SolicitudProducto solicitud) {
         Producto producto = new Producto();
         producto.setOpticaId(opticaId);
+        producto.setSucursalId(sucursalId);
         aplicar(producto, solicitud);
         return ProductoDto.de(productoRepositorio.save(producto));
     }

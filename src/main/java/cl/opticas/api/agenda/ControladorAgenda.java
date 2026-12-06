@@ -35,7 +35,7 @@ public class ControladorAgenda {
     public List<CitaDto> delDia(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @RequestParam(required = false) String profesional) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         return servicioAgenda.delDia(contextoOptica.opticaId(), fecha,
                 profesionalDelUsuario(profesional));
     }
@@ -44,26 +44,26 @@ public class ControladorAgenda {
     public List<CitaDto> deSemana(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) String profesional) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         return servicioAgenda.deSemana(contextoOptica.opticaId(), desde,
                 profesionalDelUsuario(profesional));
     }
 
     @PostMapping
     public CitaDto crear(@Valid @RequestBody SolicitudCita solicitud) {
-        contextoOptica.exigirOperador();
-        return servicioAgenda.crear(contextoOptica.opticaId(), solicitud);
+        contextoOptica.exigirMostrador();
+        return servicioAgenda.crear(contextoOptica.opticaId(), contextoOptica.sucursalId(), solicitud);
     }
 
     @PutMapping("/{id}")
     public CitaDto actualizar(@PathVariable Long id, @Valid @RequestBody SolicitudCita solicitud) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         return servicioAgenda.actualizar(id, contextoOptica.opticaId(), solicitud);
     }
 
     @PatchMapping("/{id}/estado")
     public CitaDto cambiarEstado(@PathVariable Long id, @RequestBody CambioEstadoCita solicitud) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         return servicioAgenda.cambiarEstado(id, contextoOptica.opticaId(), solicitud.estado());
     }
 

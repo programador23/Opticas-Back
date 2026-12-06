@@ -1,5 +1,6 @@
 package cl.opticas.api.usuarios;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -41,4 +42,7 @@ public interface UsuarioRepositorio extends JpaRepository<Usuario, Long> {
                  + (SELECT COUNT(*) FROM pagos WHERE registrado_por = :id)
             """, nativeQuery = true)
     long contarReferenciasHistoricas(@Param("id") Long id);
+    @Modifying
+    @Query("DELETE FROM Usuario u WHERE u.optica.id = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

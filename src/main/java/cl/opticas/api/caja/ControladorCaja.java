@@ -27,6 +27,12 @@ public class ControladorCaja {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        // El vendedor rinde su turno: ve la caja del dia en curso y no puede
+        // consultar periodos anteriores ni el mes completo.
+        if (contextoOptica.actual().esVendedor()) {
+            LocalDate hoy = LocalDate.now();
+            return servicioCaja.resumen(contextoOptica.opticaId(), hoy, hoy);
+        }
         LocalDate inicio = desde != null ? desde : fecha;
         LocalDate termino = hasta != null ? hasta : inicio;
         return servicioCaja.resumen(contextoOptica.opticaId(), inicio, termino);

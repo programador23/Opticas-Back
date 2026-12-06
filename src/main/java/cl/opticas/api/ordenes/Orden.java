@@ -29,6 +29,9 @@ public class Orden {
     @Column(name = "optica_id", nullable = false)
     private Long opticaId;
 
+    @Column(name = "sucursal_id", nullable = false)
+    private Long sucursalId;
+
     @Column(name = "numero_orden", nullable = false)
     private Long numeroOrden;
 
@@ -98,6 +101,14 @@ public class Orden {
 
     public void setOpticaId(Long opticaId) {
         this.opticaId = opticaId;
+    }
+
+    public Long getSucursalId() {
+        return sucursalId;
+    }
+
+    public void setSucursalId(Long sucursalId) {
+        this.sucursalId = sucursalId;
     }
 
     public Long getNumeroOrden() {

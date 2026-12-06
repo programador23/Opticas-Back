@@ -6,11 +6,15 @@ import jakarta.persistence.Embeddable;
 import java.io.Serializable;
 import java.util.Objects;
 
+/**
+ * Clave del correlativo: una secuencia por sucursal y tipo de documento.
+ * Cada local lleva su propia numeracion de folios y ordenes.
+ */
 @Embeddable
 public class CorrelativoId implements Serializable {
 
-    @Column(name = "optica_id")
-    private Long opticaId;
+    @Column(name = "sucursal_id")
+    private Long sucursalId;
 
     @Column(name = "tipo", length = 30)
     private String tipo;
@@ -18,17 +22,17 @@ public class CorrelativoId implements Serializable {
     public CorrelativoId() {
     }
 
-    public CorrelativoId(Long opticaId, String tipo) {
-        this.opticaId = opticaId;
+    public CorrelativoId(Long sucursalId, String tipo) {
+        this.sucursalId = sucursalId;
         this.tipo = tipo;
     }
 
-    public Long getOpticaId() {
-        return opticaId;
+    public Long getSucursalId() {
+        return sucursalId;
     }
 
-    public void setOpticaId(Long opticaId) {
-        this.opticaId = opticaId;
+    public void setSucursalId(Long sucursalId) {
+        this.sucursalId = sucursalId;
     }
 
     public String getTipo() {
@@ -47,11 +51,11 @@ public class CorrelativoId implements Serializable {
         if (!(otro instanceof CorrelativoId that)) {
             return false;
         }
-        return Objects.equals(opticaId, that.opticaId) && tipo == that.tipo;
+        return Objects.equals(sucursalId, that.sucursalId) && Objects.equals(tipo, that.tipo);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(opticaId, tipo);
+        return Objects.hash(sucursalId, tipo);
     }
 }

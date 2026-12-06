@@ -4,6 +4,7 @@ import cl.opticas.api.comun.EstadoOrden;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -58,4 +59,26 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
             ORDER BY o.fechaPrometida NULLS LAST, o.numeroOrden
             """)
     List<Orden> activas(@Param("opticaId") Long opticaId);
+
+    /** Cotizaciones creadas antes del limite, candidatas a eliminarse. */
+    @Query("""
+            SELECT o FROM Orden o
+            WHERE o.estado = 'COTIZACION'
+              AND o.creadoEn < :limite
+            """)
+    List<Orden> cotizacionesVencidas(@Param("limite") LocalDateTime limite);
+    @Modifying
+    @Query("DELETE FROM Orden o WHERE o.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
+
+    /** Busqueda global: numero de orden. */
+    @Query("""
+            SELECT o FROM Orden o
+            WHERE o.opticaId = :opticaId
+              AND CAST(o.numeroOrden AS string) LIKE CONCAT('%', :texto, '%')
+            ORDER BY o.id DESC
+            """)
+    List<Orden> buscarParaGlobal(@Param("opticaId") Long opticaId,
+                                 @Param("texto") String texto,
+                                 org.springframework.data.domain.Pageable limite);
 }

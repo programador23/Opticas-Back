@@ -20,6 +20,9 @@ public class Producto {
     @Column(name = "optica_id", nullable = false)
     private Long opticaId;
 
+    @Column(name = "sucursal_id", nullable = false)
+    private Long sucursalId;
+
     @Column(length = 60)
     private String sku;
 
@@ -96,6 +99,14 @@ public class Producto {
 
     public void setOpticaId(Long opticaId) {
         this.opticaId = opticaId;
+    }
+
+    public Long getSucursalId() {
+        return sucursalId;
+    }
+
+    public void setSucursalId(Long sucursalId) {
+        this.sucursalId = sucursalId;
     }
 
     public String getSku() {

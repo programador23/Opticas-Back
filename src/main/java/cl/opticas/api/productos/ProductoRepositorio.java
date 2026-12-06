@@ -1,5 +1,6 @@
 package cl.opticas.api.productos;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -28,4 +29,7 @@ public interface ProductoRepositorio extends JpaRepository<Producto, Long>,
             ORDER BY p.stockActual
             """)
     List<Producto> conStockBajo(@Param("opticaId") Long opticaId);
+    @Modifying
+    @Query("DELETE FROM Producto p WHERE p.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

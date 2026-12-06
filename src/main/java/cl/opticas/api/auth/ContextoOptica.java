@@ -2,6 +2,10 @@ package cl.opticas.api.auth;
 
 import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
+import cl.opticas.api.sucursales.Sucursal;
+import cl.opticas.api.sucursales.SucursalRepositorio;
+import cl.opticas.api.usuarios.Usuario;
+import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
@@ -14,9 +18,15 @@ import org.springframework.stereotype.Component;
 public class ContextoOptica {
 
     private final ProfesionalRepositorio profesionalRepositorio;
+    private final UsuarioRepositorio usuarioRepositorio;
+    private final SucursalRepositorio sucursalRepositorio;
 
-    public ContextoOptica(ProfesionalRepositorio profesionalRepositorio) {
+    public ContextoOptica(ProfesionalRepositorio profesionalRepositorio,
+                          UsuarioRepositorio usuarioRepositorio,
+                          SucursalRepositorio sucursalRepositorio) {
         this.profesionalRepositorio = profesionalRepositorio;
+        this.usuarioRepositorio = usuarioRepositorio;
+        this.sucursalRepositorio = sucursalRepositorio;
     }
 
     public UsuarioPrincipal actual() {
@@ -55,6 +65,19 @@ public class ContextoOptica {
         UsuarioPrincipal principal = actual();
         if (!principal.esAdmin() && !principal.esMaster() && !principal.esTecnologo()) {
             throw ApiException.prohibido("Esta operacion requiere rol ADMIN_OPTICA o TECNOLOGO");
+        }
+    }
+
+    /**
+     * Acceso de mostrador: administrador, tecnologo y vendedor. Cubre la
+     * agenda y la consulta del libro de recetas. No habilita actos reservados
+     * al profesional, como emitir o anular una receta.
+     */
+    public void exigirMostrador() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esMaster() && !principal.esTecnologo()
+                && !principal.esVendedor()) {
+            throw ApiException.prohibido("Esta operacion requiere un usuario de la optica");
         }
     }
 
@@ -98,5 +121,28 @@ public class ContextoOptica {
         if (!actual().esMaster()) {
             throw ApiException.prohibido("Esta operacion requiere rol MASTER");
         }
+    }
+
+    /**
+     * Sucursal activa del usuario. Se resuelve desde la base y no desde el
+     * token: si el administrador cambia la sucursal del usuario, el cambio
+     * aplica de inmediato.
+     *
+     * <p>Si el usuario no tiene sucursal asignada se usa la casa matriz, que
+     * es el comportamiento historico: antes de multi-sucursal todo apuntaba
+     * a la optica.
+     */
+    public Long sucursalId() {
+        Long opticaId = opticaId();
+        Long asignada = usuarioRepositorio.findById(actual().getId())
+                .map(Usuario::getSucursalId)
+                .orElse(null);
+        if (asignada != null) {
+            return asignada;
+        }
+        return sucursalRepositorio.findByOpticaIdAndEsMatrizTrue(opticaId)
+                .map(Sucursal::getId)
+                .orElseThrow(() -> ApiException.noEncontrado(
+                        "La optica no tiene casa matriz. Contacte al administrador."));
     }
 }

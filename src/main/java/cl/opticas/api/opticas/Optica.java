@@ -64,6 +64,42 @@ public class Optica {
     @Column(name = "creado_en", nullable = false)
     private LocalDateTime creadoEn = LocalDateTime.now();
 
+    // --- Configuracion editable desde "Mi optica" ---------------------
+
+    /** Razon social que se imprime en documentos. */
+    @Column(name = "razon_social", length = 200)
+    private String razonSocial;
+
+    @Column(length = 200)
+    private String giro;
+
+    @Column(name = "email_contacto", length = 150)
+    private String emailContacto;
+
+    @Column(name = "sitio_web", length = 200)
+    private String sitioWeb;
+
+    @Column(length = 100)
+    private String region;
+
+    /** Texto al pie de los documentos impresos. */
+    @Column(name = "pie_documento", length = 300)
+    private String pieDocumento;
+
+    /** Mensaje que se imprime al pie de las recetas. */
+    @Column(name = "mensaje_receta", length = 500)
+    private String mensajeReceta;
+
+    /** Dias de anticipacion para avisar que un producto esta por agotarse. */
+    @Column(name = "dias_alerta_stock", nullable = false)
+    private Integer diasAlertaStock = 30;
+
+    @Column(name = "hora_apertura", nullable = false, length = 5)
+    private String horaApertura = "09:00";
+
+    @Column(name = "hora_cierre", nullable = false, length = 5)
+    private String horaCierre = "19:00";
+
     public Long getId() {
         return id;
     }
@@ -167,6 +203,86 @@ public class Optica {
     /** Indica si la optica tiene un logo propio cargado. */
     public boolean tieneLogo() {
         return logo != null && logo.length > 0;
+    }
+
+    public String getRazonSocial() {
+        return razonSocial;
+    }
+
+    public void setRazonSocial(String razonSocial) {
+        this.razonSocial = razonSocial;
+    }
+
+    public String getGiro() {
+        return giro;
+    }
+
+    public void setGiro(String giro) {
+        this.giro = giro;
+    }
+
+    public String getEmailContacto() {
+        return emailContacto;
+    }
+
+    public void setEmailContacto(String emailContacto) {
+        this.emailContacto = emailContacto;
+    }
+
+    public String getSitioWeb() {
+        return sitioWeb;
+    }
+
+    public void setSitioWeb(String sitioWeb) {
+        this.sitioWeb = sitioWeb;
+    }
+
+    public String getRegion() {
+        return region;
+    }
+
+    public void setRegion(String region) {
+        this.region = region;
+    }
+
+    public String getPieDocumento() {
+        return pieDocumento;
+    }
+
+    public void setPieDocumento(String pieDocumento) {
+        this.pieDocumento = pieDocumento;
+    }
+
+    public String getMensajeReceta() {
+        return mensajeReceta;
+    }
+
+    public void setMensajeReceta(String mensajeReceta) {
+        this.mensajeReceta = mensajeReceta;
+    }
+
+    public Integer getDiasAlertaStock() {
+        return diasAlertaStock;
+    }
+
+    public void setDiasAlertaStock(Integer diasAlertaStock) {
+        this.diasAlertaStock = diasAlertaStock;
+    }
+
+    public String getHoraApertura() {
+        return horaApertura;
+    }
+
+    public void setHoraApertura(String horaApertura) {
+        this.horaApertura = horaApertura;
+    }
+
+    public String getHoraCierre() {
+        return horaCierre;
+    }
+
+    public void setHoraCierre(String horaCierre) {
+        this.horaCierre = horaCierre;
     }
 
     public LocalDateTime getCreadoEn() {

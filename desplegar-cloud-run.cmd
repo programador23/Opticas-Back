@@ -11,6 +11,7 @@ REM   JWT_SECRET        -> clave de al menos 64 caracteres (HS512)
 REM   MP_ACCESS_TOKEN   -> access token de Mercado Pago (sin el: modo simulado)
 REM   MP_WEBHOOK_SECRET -> secreto del panel de webhooks (sin el: webhook 403)
 REM   MP_URL_BACKEND    -> URL de Cloud Run; sin ella no hay webhook
+REM   GOOGLE_CLIENT_ID  -> Client ID de OAuth 2.0; sin el no hay login con Google
 REM
 REM El script se ubica siempre en la carpeta del proyecto, para que
 REM "--source ." apunte al backend y no a la carpeta personal.
@@ -55,7 +56,7 @@ call gcloud run deploy %SERVICIO% ^
   --platform managed ^
   --allow-unauthenticated ^
   --add-cloudsql-instances %INSTANCIA% ^
-  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://%PROYECTO%.web.app,http://localhost:5173@MP_ACCESS_TOKEN=%MP_ACCESS_TOKEN%@MP_WEBHOOK_SECRET=%MP_WEBHOOK_SECRET%@MP_URL_FRONTEND=https://%PROYECTO%.web.app@MP_URL_BACKEND=%MP_URL_BACKEND%@MP_USAR_SANDBOX=false@FLYWAY_BASELINE_ON_MIGRATE=false@SERVER_ERROR_INCLUDE_MESSAGE=never" ^
+  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://%PROYECTO%.web.app,http://localhost:5173@MP_ACCESS_TOKEN=%MP_ACCESS_TOKEN%@MP_WEBHOOK_SECRET=%MP_WEBHOOK_SECRET%@MP_URL_FRONTEND=https://%PROYECTO%.web.app@MP_URL_BACKEND=%MP_URL_BACKEND%@MP_USAR_SANDBOX=false@GOOGLE_CLIENT_ID=%GOOGLE_CLIENT_ID%@FLYWAY_BASELINE_ON_MIGRATE=false@SERVER_ERROR_INCLUDE_MESSAGE=never" ^
   --memory 1Gi ^
   --cpu 1 ^
   --timeout 300 ^
