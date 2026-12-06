@@ -57,7 +57,8 @@ public class ControladorRegistro {
                 solicitud.colorMarca(),
                 solicitud.adminNombre(),
                 solicitud.adminEmail(),
-                solicitud.adminPassword()
+                solicitud.adminPassword(),
+                solicitud.googleIdToken()
         ));
         Optica entidad = opticaRepositorio.findById(optica.id()).orElseThrow();
         return new RegistroCreado(optica.id(), optica.nombre(), entidad.getSlug(),
@@ -114,14 +115,19 @@ public class ControladorRegistro {
             @Size(max = 120)
             String adminNombre,
 
-            @NotBlank(message = "El correo del administrador es obligatorio")
             @Email(message = "El correo del administrador no tiene un formato valido")
             @Size(max = 150)
             String adminEmail,
 
-            @NotBlank(message = "La contrasena es obligatoria")
+            /**
+             * Opcional cuando se registra con Google: en ese caso la cuenta
+             * se crea vinculada a Google y sin contrasena local.
+             */
             @Size(min = 8, max = 72, message = "La contrasena debe tener al menos 8 caracteres")
-            String adminPassword
+            String adminPassword,
+
+            /** ID token de Google. Si viene, se ignora adminPassword. */
+            String googleIdToken
     ) {
     }
 

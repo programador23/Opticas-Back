@@ -84,6 +84,8 @@ public class ManejadorErrores {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorRespuesta> manejarGeneral(Exception ex, HttpServletRequest request) {
+        org.slf4j.LoggerFactory.getLogger(ManejadorErrores.class)
+                .error("Error no controlado en " + request.getRequestURI(), ex);
         return construir(HttpStatus.INTERNAL_SERVER_ERROR,
                 "Error interno del servidor", request, null);
     }

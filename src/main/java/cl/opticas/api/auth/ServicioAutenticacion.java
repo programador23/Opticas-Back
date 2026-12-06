@@ -21,19 +21,22 @@ public class ServicioAutenticacion {
     private final ServicioSuscripciones servicioSuscripciones;
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
+    private final ServicioGoogle servicioGoogle;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
                                  OpticaRepositorio opticaRepositorio,
                                  ProfesionalRepositorio profesionalRepositorio,
                                  ServicioSuscripciones servicioSuscripciones,
                                  PasswordEncoder passwordEncoder,
-                                 ServicioJwt servicioJwt) {
+                                 ServicioJwt servicioJwt,
+                                 ServicioGoogle servicioGoogle) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
         this.servicioSuscripciones = servicioSuscripciones;
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
+        this.servicioGoogle = servicioGoogle;
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +47,11 @@ public class ServicioAutenticacion {
         if (!usuario.isActivo()) {
             throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
         }
+        if (usuario.getPasswordHash() == null) {
+            // Cuenta creada solo con Google: no hay contrasena que comparar.
+            throw ApiException.solicitudInvalida(
+                    "Esta cuenta usa inicio de sesion con Google. Use el boton de Google.");
+        }
         if (!passwordEncoder.matches(solicitud.password(), usuario.getPasswordHash())) {
             throw ApiException.solicitudInvalida("Correo o contrasena incorrectos");
         }
@@ -51,6 +59,51 @@ public class ServicioAutenticacion {
         if (esMaster(usuario)) {
             // El master no pertenece a una optica: entra sin tenant y luego
             // elige una desde el selector.
+            return respuesta(UsuarioPrincipal.desde(usuario, null, null));
+        }
+
+        Optica optica = usuario.getOptica();
+        if (optica == null || !optica.isActiva()) {
+            throw ApiException.prohibido("La optica se encuentra deshabilitada");
+        }
+        if (!servicioSuscripciones.puedeOperar(optica.getId())) {
+            throw ApiException.prohibido(
+                    "La suscripcion de la optica esta vencida. Contacte al administrador de la plataforma.");
+        }
+        return respuesta(principalDe(usuario, optica));
+    }
+
+    /**
+     * Login con Google. Solo entra una cuenta que ya existe: el alta de
+     * opticas sigue siendo un flujo aparte con sus propios datos legales, asi
+     * que un desconocido no puede crearse una optica desde aqui.
+     *
+     * <p>Si el usuario aun no tiene google_sub, se vincula en este momento.
+     * Es seguro porque Google ya confirmo que el correo le pertenece.
+     */
+    @Transactional
+    public RespuestaLogin loginConGoogle(String idToken) {
+        ServicioGoogle.DatosGoogle datos = servicioGoogle.verificar(idToken);
+
+        Usuario usuario = usuarioRepositorio.findByEmailIgnoreCase(datos.email().trim())
+                .orElseThrow(() -> ApiException.solicitudInvalida(
+                        "No existe una cuenta con ese correo. Registrese primero."));
+
+        if (!usuario.isActivo()) {
+            throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
+        }
+
+        if (usuario.getGoogleSub() == null) {
+            usuario.setGoogleSub(datos.sub());
+            usuarioRepositorio.save(usuario);
+        } else if (!usuario.getGoogleSub().equals(datos.sub())) {
+            // El correo coincide pero la cuenta de Google es otra: puede ser
+            // un correo reasignado. Se rechaza para no entregar la cuenta.
+            throw ApiException.prohibido(
+                    "Esta cuenta ya esta vinculada a otra cuenta de Google");
+        }
+
+        if (esMaster(usuario)) {
             return respuesta(UsuarioPrincipal.desde(usuario, null, null));
         }
 
@@ -101,6 +154,10 @@ public class ServicioAutenticacion {
                 .orElseThrow(() -> ApiException.noEncontrado("Usuario no encontrado"));
         if (!usuario.isActivo()) {
             throw ApiException.prohibido("La cuenta se encuentra deshabilitada");
+        }
+        if (usuario.getPasswordHash() == null) {
+            throw ApiException.solicitudInvalida(
+                    "Esta cuenta no tiene contrasena: ingresa con Google.");
         }
         if (!passwordEncoder.matches(passwordActual, usuario.getPasswordHash())) {
             throw ApiException.solicitudInvalida("La contrasena actual no es correcta");

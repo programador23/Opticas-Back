@@ -39,8 +39,16 @@ public class Usuario {
     @Column(nullable = false, unique = true, length = 150)
     private String email;
 
-    @Column(name = "password_hash", nullable = false, length = 255)
+    /**
+     * Nulo cuando la cuenta se creo solo con Google: en ese caso la unica
+     * forma de entrar es el ID token de Google.
+     */
+    @Column(name = "password_hash", length = 255)
     private String passwordHash;
+
+    /** Identificador estable de la cuenta de Google ("sub"). */
+    @Column(name = "google_sub", length = 64)
+    private String googleSub;
 
     @Column(nullable = false, length = 30)
     private String rol;
@@ -97,6 +105,14 @@ public class Usuario {
 
     public void setPasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+    }
+
+    public String getGoogleSub() {
+        return googleSub;
+    }
+
+    public void setGoogleSub(String googleSub) {
+        this.googleSub = googleSub;
     }
 
     public String getRol() {

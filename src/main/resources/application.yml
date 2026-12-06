@@ -63,6 +63,10 @@ app:
     # publica (NAT de oficina).
     max-intentos-ip: ${LOGIN_MAX_INTENTOS_IP:30}
     ventana-minutos: ${LOGIN_VENTANA_MINUTOS:15}
+  google:
+    # Client ID de Google Cloud Console (OAuth 2.0 > Web application).
+    # Vacio = el boton de Google no aparece y el endpoint responde 400.
+    client-id: ${GOOGLE_CLIENT_ID:}
   mercadopago:
     # Sin access token la plataforma opera en modo simulado: el checkout se
     # resuelve localmente para poder probar el flujo sin credenciales.

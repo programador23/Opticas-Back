@@ -84,7 +84,8 @@ public class ConfiguracionSeguridad implements WebMvcConfigurer {
                                 .preload(false)))
                 .authorizeHttpRequests(autorizacion -> autorizacion
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/api/auth/login", "/actuator/health", "/actuator/health/**").permitAll()
+                        .requestMatchers("/api/auth/login", "/api/auth/google", "/actuator/health",
+                                "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/publico/opticas/*/reserva",
                                 "/api/publico/opticas/*/disponibilidad").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/opticas/*/logo").permitAll()

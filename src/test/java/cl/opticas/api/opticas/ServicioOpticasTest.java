@@ -1,5 +1,6 @@
 package cl.opticas.api.opticas;
 
+import cl.opticas.api.auth.ServicioGoogle;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
@@ -28,7 +29,7 @@ class ServicioOpticasTest {
     void resuelveSoloSlugDeOpticaActiva() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class), mock(ServicioGoogle.class));
         Optica optica = new Optica();
         optica.setId(42L);
         when(repositorio.findBySlugAndActivaTrue("vision-clara")).thenReturn(Optional.of(optica));
@@ -42,7 +43,7 @@ class ServicioOpticasTest {
     void normalizaElColorDeMarcaAlActualizar() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class), mock(ServicioGoogle.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");
@@ -59,7 +60,7 @@ class ServicioOpticasTest {
     void usaElColorPorDefectoCuandoNoSeIndica() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class), mock(ServicioGoogle.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");

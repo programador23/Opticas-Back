@@ -5,6 +5,7 @@ import cl.opticas.api.comun.Rut;
 import cl.opticas.api.comun.TipoCorrelativo;
 import cl.opticas.api.agenda.CitaRepositorio;
 import cl.opticas.api.agenda.ProfesionalRepositorio;
+import cl.opticas.api.auth.ServicioGoogle;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
@@ -54,6 +55,7 @@ public class ServicioOpticas {
     private final ClienteRepositorio clienteRepositorio;
     private final ProductoRepositorio productoRepositorio;
     private final PasswordEncoder passwordEncoder;
+    private final ServicioGoogle servicioGoogle;
 
     public ServicioOpticas(OpticaRepositorio opticaRepositorio,
                            UsuarioRepositorio usuarioRepositorio,
@@ -70,7 +72,8 @@ public class ServicioOpticas {
                            ProfesionalRepositorio profesionalRepositorio,
                            ClienteRepositorio clienteRepositorio,
                            ProductoRepositorio productoRepositorio,
-                           PasswordEncoder passwordEncoder) {
+                           PasswordEncoder passwordEncoder,
+                           ServicioGoogle servicioGoogle) {
         this.opticaRepositorio = opticaRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
         this.correlativoRepositorio = correlativoRepositorio;
@@ -87,6 +90,7 @@ public class ServicioOpticas {
         this.clienteRepositorio = clienteRepositorio;
         this.productoRepositorio = productoRepositorio;
         this.passwordEncoder = passwordEncoder;
+        this.servicioGoogle = servicioGoogle;
     }
 
     @Transactional(readOnly = true)
@@ -103,7 +107,18 @@ public class ServicioOpticas {
         if (opticaRepositorio.existsByRutEmpresa(rut)) {
             throw ApiException.conflicto("Ya existe una optica con el RUT " + Rut.formatear(rut));
         }
-        String email = solicitud.administradorEmail().trim().toLowerCase();
+        // Con Google la identidad la confirma el proveedor: se usa su correo
+        // verificado y no se exige contrasena local.
+        ServicioGoogle.DatosGoogle google = solicitud.googleIdToken() == null
+                || solicitud.googleIdToken().isBlank()
+                ? null
+                : servicioGoogle.verificar(solicitud.googleIdToken());
+        if (google == null && (solicitud.administradorPassword() == null
+                || solicitud.administradorPassword().isBlank())) {
+            throw ApiException.solicitudInvalida("La contrasena del administrador es obligatoria");
+        }
+        String email = (google != null ? google.email() : solicitud.administradorEmail())
+                .trim().toLowerCase();
         if (usuarioRepositorio.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflicto("Ya existe un usuario con el correo " + email);
         }
@@ -123,7 +138,12 @@ public class ServicioOpticas {
         administrador.setOptica(guardada);
         administrador.setNombre(solicitud.administradorNombre().trim());
         administrador.setEmail(email);
-        administrador.setPasswordHash(passwordEncoder.encode(solicitud.administradorPassword()));
+        administrador.setPasswordHash(google != null
+                ? null
+                : passwordEncoder.encode(solicitud.administradorPassword()));
+        if (google != null) {
+            administrador.setGoogleSub(google.sub());
+        }
         administrador.setRol("ADMIN_OPTICA");
         administrador.setActivo(true);
         usuarioRepositorio.save(administrador);
