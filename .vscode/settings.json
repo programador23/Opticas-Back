@@ -1,0 +1,10 @@
+{
+  // El codigo fuente se guarda en UTF-8 sin BOM. Un BOM al inicio de un .java
+  // compila en Windows pero javac lo rechaza en Linux, y el build de Cloud
+  // Build falla aunque en local pase.
+  "files.encoding": "utf8",
+  "files.autoGuessEncoding": false,
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true
+}

@@ -2,3 +2,14 @@
 # CRLF, bash falla con "syntax error: unexpected end of file".
 *.sh text eol=lf
 *.cmd text eol=crlf
+
+# El codigo fuente se guarda en UTF-8 sin BOM. Un BOM al inicio de un .java
+# compila en Windows pero javac lo rechaza en Linux ("illegal character:
+# '\ufeff'"), asi que el build de Cloud Build falla aunque en local pase.
+*.java   text working-tree-encoding=UTF-8 eol=lf
+*.sql    text working-tree-encoding=UTF-8 eol=lf
+*.yml    text working-tree-encoding=UTF-8 eol=lf
+*.yaml   text working-tree-encoding=UTF-8 eol=lf
+*.xml    text working-tree-encoding=UTF-8 eol=lf
+*.properties text working-tree-encoding=UTF-8 eol=lf
+*.md     text working-tree-encoding=UTF-8 eol=lf

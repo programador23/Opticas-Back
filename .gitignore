@@ -2,7 +2,12 @@ target/
 cp.txt
 *.log
 .idea/
-.vscode/
+# La configuracion del editor se comparte: fija UTF-8 sin BOM y LF, que es lo
+# que necesita el build de Linux. Se ignora el contenido de .vscode salvo
+# settings.json (git no puede re-incluir un archivo si su carpeta esta
+# excluida, por eso el patron va con /*).
+.vscode/*
+!.vscode/settings.json
 *.iml
 .DS_Store
 .env
