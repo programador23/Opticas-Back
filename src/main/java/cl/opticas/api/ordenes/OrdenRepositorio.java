@@ -4,6 +4,7 @@ import cl.opticas.api.comun.EstadoOrden;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -58,4 +59,7 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
             ORDER BY o.fechaPrometida NULLS LAST, o.numeroOrden
             """)
     List<Orden> activas(@Param("opticaId") Long opticaId);
+    @Modifying
+    @Query("DELETE FROM Orden o WHERE o.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

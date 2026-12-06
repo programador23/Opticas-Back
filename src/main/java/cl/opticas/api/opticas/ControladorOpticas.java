@@ -71,6 +71,19 @@ public class ControladorOpticas {
         return servicioOpticas.obtener(id);
     }
 
+    /**
+     * Elimina una optica y todos sus datos. Solo master.
+     *
+     * <p>Se rechaza si tiene registros clinicos: la ley exige conservar la
+     * ficha clinica. En ese caso hay que desactivarla.
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable Long id) {
+        contextoOptica.exigirMaster();
+        servicioOpticas.eliminar(id);
+        return ResponseEntity.noContent().build();
+    }
+
     /** Sirve el logo. Es publico porque la reserva lo muestra sin sesion. */
     @GetMapping("/{id}/logo")
     public ResponseEntity<byte[]> logo(@PathVariable Long id) {

@@ -3,7 +3,16 @@ package cl.opticas.api.opticas;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
-import cl.opticas.api.sucursales.ServicioSucursales;
+import cl.opticas.api.agenda.CitaRepositorio;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
+import cl.opticas.api.clientes.ClienteRepositorio;
+import cl.opticas.api.clinica.AtencionClinicaRepositorio;
+import cl.opticas.api.ordenes.OrdenRepositorio;
+import cl.opticas.api.pagos.PagoSuscripcionRepositorio;
+import cl.opticas.api.productos.ProductoRepositorio;
+import cl.opticas.api.recetas.RecetaRepositorio;
+import cl.opticas.api.sucursales.SucursalRepositorio;
+import cl.opticas.api.suscripciones.SuscripcionRepositorio;import cl.opticas.api.sucursales.ServicioSucursales;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.junit.jupiter.api.Test;
@@ -19,7 +28,7 @@ class ServicioOpticasTest {
     void resuelveSoloSlugDeOpticaActiva() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(42L);
         when(repositorio.findBySlugAndActivaTrue("vision-clara")).thenReturn(Optional.of(optica));
@@ -33,7 +42,7 @@ class ServicioOpticasTest {
     void normalizaElColorDeMarcaAlActualizar() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");
@@ -50,7 +59,7 @@ class ServicioOpticasTest {
     void usaElColorPorDefectoCuandoNoSeIndica() {
         OpticaRepositorio repositorio = mock(OpticaRepositorio.class);
         ServicioOpticas servicio = new ServicioOpticas(repositorio, mock(UsuarioRepositorio.class),
-                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(PasswordEncoder.class));
+                mock(CorrelativoRepositorio.class), mock(ServicioSuscripciones.class), mock(ServicioSucursales.class), mock(SucursalRepositorio.class), mock(RecetaRepositorio.class), mock(AtencionClinicaRepositorio.class), mock(CitaRepositorio.class), mock(OrdenRepositorio.class), mock(PagoSuscripcionRepositorio.class), mock(SuscripcionRepositorio.class), mock(ProfesionalRepositorio.class), mock(ClienteRepositorio.class), mock(ProductoRepositorio.class), mock(PasswordEncoder.class));
         Optica optica = new Optica();
         optica.setId(7L);
         optica.setRutEmpresa("761234560");

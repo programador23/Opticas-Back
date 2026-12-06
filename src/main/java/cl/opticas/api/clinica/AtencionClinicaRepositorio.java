@@ -1,5 +1,6 @@
 package cl.opticas.api.clinica;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -68,4 +69,9 @@ public interface AtencionClinicaRepositorio extends JpaRepository<AtencionClinic
     List<AtencionClinica> buscarDeLaOptica(@Param("opticaId") Long opticaId,
                                            @Param("texto") String texto,
                                            @Param("patron") String patron);
+    long countByOpticaId(Long opticaId);
+
+    @Modifying
+    @Query("DELETE FROM AtencionClinica a WHERE a.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

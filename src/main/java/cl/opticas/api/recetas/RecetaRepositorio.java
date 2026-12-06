@@ -1,5 +1,6 @@
 package cl.opticas.api.recetas;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
@@ -19,4 +20,9 @@ public interface RecetaRepositorio extends JpaRepository<Receta, Long>,
             + "AND r.estado = 'VIGENTE' ORDER BY r.folioLibro DESC")
     List<Receta> vigentesDeCliente(@Param("opticaId") Long opticaId,
                                    @Param("clienteId") Long clienteId);
+    long countByOpticaId(Long opticaId);
+
+    @Modifying
+    @Query("DELETE FROM Receta r WHERE r.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

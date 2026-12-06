@@ -1,5 +1,6 @@
 package cl.opticas.api.agenda;
 
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,4 +24,7 @@ public interface ProfesionalRepositorio extends JpaRepository<Profesional, Long>
                  + (SELECT COUNT(*) FROM atenciones_clinicas WHERE profesional_id = :id)
             """, nativeQuery = true)
     long contarReferencias(@Param("id") Long id);
+    @Modifying
+    @Query("DELETE FROM Profesional p WHERE p.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

@@ -3,14 +3,24 @@ package cl.opticas.api.opticas;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.Rut;
 import cl.opticas.api.comun.TipoCorrelativo;
+import cl.opticas.api.agenda.CitaRepositorio;
+import cl.opticas.api.agenda.ProfesionalRepositorio;
+import cl.opticas.api.clientes.ClienteRepositorio;
+import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
 import cl.opticas.api.opticas.dto.OpticaDto;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
+import cl.opticas.api.ordenes.OrdenRepositorio;
+import cl.opticas.api.pagos.PagoSuscripcionRepositorio;
+import cl.opticas.api.productos.ProductoRepositorio;
+import cl.opticas.api.recetas.RecetaRepositorio;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
+import cl.opticas.api.suscripciones.SuscripcionRepositorio;
 import cl.opticas.api.suscripciones.dto.SuscripcionDto;
 import cl.opticas.api.sucursales.ServicioSucursales;
 import cl.opticas.api.sucursales.Sucursal;
+import cl.opticas.api.sucursales.SucursalRepositorio;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -33,6 +43,16 @@ public class ServicioOpticas {
     private final CorrelativoRepositorio correlativoRepositorio;
     private final ServicioSuscripciones servicioSuscripciones;
     private final ServicioSucursales servicioSucursales;
+    private final SucursalRepositorio sucursalRepositorio;
+    private final RecetaRepositorio recetaRepositorio;
+    private final AtencionClinicaRepositorio atencionRepositorio;
+    private final CitaRepositorio citaRepositorio;
+    private final OrdenRepositorio ordenRepositorio;
+    private final PagoSuscripcionRepositorio pagoSuscripcionRepositorio;
+    private final SuscripcionRepositorio suscripcionRepositorio;
+    private final ProfesionalRepositorio profesionalRepositorio;
+    private final ClienteRepositorio clienteRepositorio;
+    private final ProductoRepositorio productoRepositorio;
     private final PasswordEncoder passwordEncoder;
 
     public ServicioOpticas(OpticaRepositorio opticaRepositorio,
@@ -40,12 +60,32 @@ public class ServicioOpticas {
                            CorrelativoRepositorio correlativoRepositorio,
                            ServicioSuscripciones servicioSuscripciones,
                            ServicioSucursales servicioSucursales,
+                           SucursalRepositorio sucursalRepositorio,
+                           RecetaRepositorio recetaRepositorio,
+                           AtencionClinicaRepositorio atencionRepositorio,
+                           CitaRepositorio citaRepositorio,
+                           OrdenRepositorio ordenRepositorio,
+                           PagoSuscripcionRepositorio pagoSuscripcionRepositorio,
+                           SuscripcionRepositorio suscripcionRepositorio,
+                           ProfesionalRepositorio profesionalRepositorio,
+                           ClienteRepositorio clienteRepositorio,
+                           ProductoRepositorio productoRepositorio,
                            PasswordEncoder passwordEncoder) {
         this.opticaRepositorio = opticaRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
         this.correlativoRepositorio = correlativoRepositorio;
         this.servicioSuscripciones = servicioSuscripciones;
         this.servicioSucursales = servicioSucursales;
+        this.sucursalRepositorio = sucursalRepositorio;
+        this.recetaRepositorio = recetaRepositorio;
+        this.atencionRepositorio = atencionRepositorio;
+        this.citaRepositorio = citaRepositorio;
+        this.ordenRepositorio = ordenRepositorio;
+        this.pagoSuscripcionRepositorio = pagoSuscripcionRepositorio;
+        this.suscripcionRepositorio = suscripcionRepositorio;
+        this.profesionalRepositorio = profesionalRepositorio;
+        this.clienteRepositorio = clienteRepositorio;
+        this.productoRepositorio = productoRepositorio;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -142,6 +182,47 @@ public class ServicioOpticas {
     }
 
     public record EnlaceAgenda(String slug) {}
+
+    /**
+     * Elimina una optica y todos sus datos. Es irreversible.
+     *
+     * <p>Se rechaza cuando la optica tiene registros clinicos (atenciones o
+     * recetas): la Ley 20.584 exige conservar la ficha clinica. En ese caso
+     * hay que desactivarla, que conserva todo.
+     *
+     * <p>El borrado va en orden inverso a las claves foraneas, dentro de una
+     * sola transaccion. La auditoria no se toca: es inmutable por diseno y sus
+     * filas quedan como evidencia.
+     */
+    @Transactional
+    public void eliminar(Long opticaId) {
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+
+        long atenciones = atencionRepositorio.countByOpticaId(opticaId);
+        long recetas = recetaRepositorio.countByOpticaId(opticaId);
+        if (atenciones > 0 || recetas > 0) {
+            throw ApiException.conflicto(
+                    "La optica tiene " + atenciones + " atenciones clinicas y " + recetas
+                            + " recetas. La ley exige conservar la ficha clinica: "
+                            + "desactive la optica en lugar de eliminarla.");
+        }
+
+        // Orden inverso a las FK. Cada tabla hija antes que su padre.
+        recetaRepositorio.deleteByOpticaId(opticaId);
+        atencionRepositorio.deleteByOpticaId(opticaId);
+        citaRepositorio.deleteByOpticaId(opticaId);
+        ordenRepositorio.deleteByOpticaId(opticaId);
+        pagoSuscripcionRepositorio.deleteByOpticaId(opticaId);
+        suscripcionRepositorio.deleteByOpticaId(opticaId);
+        profesionalRepositorio.deleteByOpticaId(opticaId);
+        correlativoRepositorio.deleteBySucursalOpticaId(opticaId);
+        clienteRepositorio.deleteByOpticaId(opticaId);
+        productoRepositorio.deleteByOpticaId(opticaId);
+        sucursalRepositorio.deleteByOpticaId(opticaId);
+        usuarioRepositorio.deleteByOpticaId(opticaId);
+        opticaRepositorio.delete(optica);
+    }
 
     private OpticaDto mapear(Optica optica) {
         return mapear(optica, null);

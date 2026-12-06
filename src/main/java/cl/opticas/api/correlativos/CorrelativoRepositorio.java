@@ -23,4 +23,12 @@ public interface CorrelativoRepositorio extends JpaRepository<Correlativo, Corre
     @Query("SELECT c FROM Correlativo c WHERE c.id.sucursalId = :sucursalId AND c.id.tipo = :tipo")
     Optional<Correlativo> bloquearParaActualizar(@Param("sucursalId") Long sucursalId,
                                                  @Param("tipo") String tipo);
+
+    /** Borra los correlativos de todas las sucursales de una optica. */
+    @Modifying
+    @Query(value = """
+            DELETE FROM correlativos
+            WHERE sucursal_id IN (SELECT id FROM sucursales WHERE optica_id = :opticaId)
+            """, nativeQuery = true)
+    void deleteBySucursalOpticaId(@Param("opticaId") Long opticaId);
 }

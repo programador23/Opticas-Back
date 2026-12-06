@@ -61,4 +61,7 @@ public interface CitaRepositorio extends JpaRepository<Cita, Long> {
                                       @Param("desde") LocalDateTime desde,
                                       @Param("hasta") LocalDateTime hasta,
                                       @Param("profesional") String profesional);
+    @Modifying
+    @Query("DELETE FROM Cita c WHERE c.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }
