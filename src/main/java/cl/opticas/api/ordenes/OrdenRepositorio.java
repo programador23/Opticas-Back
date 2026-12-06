@@ -62,4 +62,15 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
     @Modifying
     @Query("DELETE FROM Orden o WHERE o.opticaId = :opticaId")
     void deleteByOpticaId(@Param("opticaId") Long opticaId);
+
+    /** Busqueda global: numero de orden. */
+    @Query("""
+            SELECT o FROM Orden o
+            WHERE o.opticaId = :opticaId
+              AND CAST(o.numeroOrden AS string) LIKE CONCAT('%', :texto, '%')
+            ORDER BY o.id DESC
+            """)
+    List<Orden> buscarParaGlobal(@Param("opticaId") Long opticaId,
+                                 @Param("texto") String texto,
+                                 org.springframework.data.domain.Pageable limite);
 }

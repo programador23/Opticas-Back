@@ -25,4 +25,15 @@ public interface RecetaRepositorio extends JpaRepository<Receta, Long>,
     @Modifying
     @Query("DELETE FROM Receta r WHERE r.opticaId = :opticaId")
     void deleteByOpticaId(@Param("opticaId") Long opticaId);
+
+    /** Busqueda global: folio del libro de recetas. */
+    @Query("""
+            SELECT r FROM Receta r
+            WHERE r.opticaId = :opticaId
+              AND CAST(r.folioLibro AS string) LIKE CONCAT('%', :texto, '%')
+            ORDER BY r.id DESC
+            """)
+    List<Receta> buscarParaGlobal(@Param("opticaId") Long opticaId,
+                                  @Param("texto") String texto,
+                                  org.springframework.data.domain.Pageable limite);
 }
