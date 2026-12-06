@@ -17,8 +17,8 @@ public record InicioDto(
         long cobradoEfectivoClp,
         long cobradoTarjetaClp,
         long cobradoTransferenciaClp,
-        /** Ordenes confirmadas hoy (no cotizaciones). */
-        int ventasHoy,
+        /** Pagos registrados hoy. */
+        int pagosHoy,
         /** Saldo total por cobrar de ordenes activas. */
         long porCobrarClp,
         int ordenesPorCobrar,
