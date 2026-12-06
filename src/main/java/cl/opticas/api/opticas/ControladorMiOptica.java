@@ -5,11 +5,16 @@ import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.dto.MiOpticaDto;
 import cl.opticas.api.opticas.dto.SolicitudMiOptica;
 import jakarta.validation.Valid;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * Configuracion de la propia optica ("Mi optica").
@@ -22,11 +27,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class ControladorMiOptica {
 
     private final OpticaRepositorio opticaRepositorio;
+    private final ServicioLogos servicioLogos;
     private final ContextoOptica contextoOptica;
 
     public ControladorMiOptica(OpticaRepositorio opticaRepositorio,
+                               ServicioLogos servicioLogos,
                                ContextoOptica contextoOptica) {
         this.opticaRepositorio = opticaRepositorio;
+        this.servicioLogos = servicioLogos;
         this.contextoOptica = contextoOptica;
     }
 
@@ -71,6 +79,25 @@ public class ControladorMiOptica {
     private Optica buscar() {
         return opticaRepositorio.findById(contextoOptica.opticaId())
                 .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+    }
+
+    /**
+     * Reemplaza el logo de la propia optica. El id sale del token: un
+     * administrador no puede cambiar el logo de otra optica.
+     */
+    @PostMapping(value = "/logo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public MiOpticaDto subirLogo(@RequestParam("archivo") MultipartFile archivo) {
+        contextoOptica.exigirAdmin();
+        servicioLogos.guardar(contextoOptica.opticaId(), archivo);
+        return mapear(buscar());
+    }
+
+    /** Quita el logo y vuelve al isotipo de Enfoca. */
+    @DeleteMapping("/logo")
+    public MiOpticaDto quitarLogo() {
+        contextoOptica.exigirAdmin();
+        servicioLogos.eliminar(contextoOptica.opticaId());
+        return mapear(buscar());
     }
 
     private static String limpiar(String valor) {
