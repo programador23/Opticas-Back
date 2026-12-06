@@ -9,6 +9,8 @@ import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.suscripciones.dto.SuscripcionDto;
+import cl.opticas.api.sucursales.ServicioSucursales;
+import cl.opticas.api.sucursales.Sucursal;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -30,17 +32,20 @@ public class ServicioOpticas {
     private final UsuarioRepositorio usuarioRepositorio;
     private final CorrelativoRepositorio correlativoRepositorio;
     private final ServicioSuscripciones servicioSuscripciones;
+    private final ServicioSucursales servicioSucursales;
     private final PasswordEncoder passwordEncoder;
 
     public ServicioOpticas(OpticaRepositorio opticaRepositorio,
                            UsuarioRepositorio usuarioRepositorio,
                            CorrelativoRepositorio correlativoRepositorio,
                            ServicioSuscripciones servicioSuscripciones,
+                           ServicioSucursales servicioSucursales,
                            PasswordEncoder passwordEncoder) {
         this.opticaRepositorio = opticaRepositorio;
         this.usuarioRepositorio = usuarioRepositorio;
         this.correlativoRepositorio = correlativoRepositorio;
         this.servicioSuscripciones = servicioSuscripciones;
+        this.servicioSucursales = servicioSucursales;
         this.passwordEncoder = passwordEncoder;
     }
 
@@ -83,9 +88,12 @@ public class ServicioOpticas {
         administrador.setActivo(true);
         usuarioRepositorio.save(administrador);
 
-        // Toda optica nueva necesita sus secuencias de folios y ordenes.
-        correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.FOLIO_LIBRO.name());
-        correlativoRepositorio.asegurar(guardada.getId(), TipoCorrelativo.NUMERO_ORDEN.name());
+        // Toda optica nace con su casa matriz, que hereda la direccion.
+        Sucursal matriz = servicioSucursales.crearMatriz(guardada);
+
+        // Los correlativos son por sucursal: cada local lleva su numeracion.
+        correlativoRepositorio.asegurar(matriz.getId(), TipoCorrelativo.FOLIO_LIBRO.name());
+        correlativoRepositorio.asegurar(matriz.getId(), TipoCorrelativo.NUMERO_ORDEN.name());
 
         // Arranca con el periodo de prueba gratuito.
         servicioSuscripciones.iniciarPrueba(guardada.getId(), PLAN_POR_DEFECTO);

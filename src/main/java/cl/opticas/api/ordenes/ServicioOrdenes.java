@@ -63,7 +63,7 @@ public class ServicioOrdenes {
      * consumir folio del Libro de Recetas. La receta queda en BORRADOR.
      */
     @Transactional
-    public OrdenDto cotizar(Long opticaId, Long usuarioId, SolicitudOrden solicitud) {
+    public OrdenDto cotizar(Long opticaId, Long sucursalId, Long usuarioId, SolicitudOrden solicitud) {
         Cliente cliente = clienteRepositorio.findByIdAndOpticaId(solicitud.clienteId(), opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
 
@@ -71,7 +71,8 @@ public class ServicioOrdenes {
 
         Orden orden = new Orden();
         orden.setOpticaId(opticaId);
-        orden.setNumeroOrden(servicioCorrelativos.siguiente(opticaId, TipoCorrelativo.NUMERO_ORDEN));
+        orden.setSucursalId(sucursalId);
+        orden.setNumeroOrden(servicioCorrelativos.siguiente(sucursalId, TipoCorrelativo.NUMERO_ORDEN));
         orden.setClienteId(cliente.getId());
         orden.setRecetaId(receta == null ? null : receta.getId());
         orden.setEstado(EstadoOrden.COTIZACION);
@@ -91,7 +92,7 @@ public class ServicioOrdenes {
      * crea/actualiza la OT, descuenta stock y registra el abono inicial.
      */
     @Transactional
-    public OrdenDto confirmar(Long opticaId, Long usuarioId, SolicitudOrden solicitud) {
+    public OrdenDto confirmar(Long opticaId, Long sucursalId, Long usuarioId, SolicitudOrden solicitud) {
         Cliente cliente = clienteRepositorio.findByIdAndOpticaId(solicitud.clienteId(), opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
 
@@ -99,7 +100,8 @@ public class ServicioOrdenes {
 
         Orden orden = new Orden();
         orden.setOpticaId(opticaId);
-        orden.setNumeroOrden(servicioCorrelativos.siguiente(opticaId, TipoCorrelativo.NUMERO_ORDEN));
+        orden.setSucursalId(sucursalId);
+        orden.setNumeroOrden(servicioCorrelativos.siguiente(sucursalId, TipoCorrelativo.NUMERO_ORDEN));
         orden.setClienteId(cliente.getId());
         orden.setRecetaId(receta == null ? null : receta.getId());
         orden.setEstado(EstadoOrden.EN_LABORATORIO);
@@ -110,7 +112,7 @@ public class ServicioOrdenes {
         cargarItems(orden, opticaId, solicitud, true);
 
         if (receta != null && EstadoReceta.BORRADOR.name().equals(receta.getEstado())) {
-            long folio = servicioCorrelativos.siguiente(opticaId, TipoCorrelativo.FOLIO_LIBRO);
+            long folio = servicioCorrelativos.siguiente(sucursalId, TipoCorrelativo.FOLIO_LIBRO);
             servicioRecetas.asignarFolio(receta, folio, LocalDate.now());
         }
 

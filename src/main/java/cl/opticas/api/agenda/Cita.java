@@ -24,6 +24,9 @@ public class Cita {
     @Column(name = "optica_id", nullable = false)
     private Long opticaId;
 
+    @Column(name = "sucursal_id", nullable = false)
+    private Long sucursalId;
+
     @Column(name = "cliente_id")
     private Long clienteId;
 
@@ -78,6 +81,14 @@ public class Cita {
 
     public void setOpticaId(Long opticaId) {
         this.opticaId = opticaId;
+    }
+
+    public Long getSucursalId() {
+        return sucursalId;
+    }
+
+    public void setSucursalId(Long sucursalId) {
+        this.sucursalId = sucursalId;
     }
 
     public Long getClienteId() {

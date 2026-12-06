@@ -26,6 +26,13 @@ public class Usuario {
     @JoinColumn(name = "optica_id")
     private Optica optica;
 
+    /**
+     * Sucursal donde trabaja el usuario. Nulo significa que opera sobre la
+     * casa matriz, que es el comportamiento historico.
+     */
+    @Column(name = "sucursal_id")
+    private Long sucursalId;
+
     @Column(nullable = false, length = 120)
     private String nombre;
 
@@ -58,6 +65,14 @@ public class Usuario {
 
     public void setOptica(Optica optica) {
         this.optica = optica;
+    }
+
+    public Long getSucursalId() {
+        return sucursalId;
+    }
+
+    public void setSucursalId(Long sucursalId) {
+        this.sucursalId = sucursalId;
     }
 
     public String getNombre() {

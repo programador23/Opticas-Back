@@ -36,6 +36,7 @@ class SeguridadReservaTest {
     @MockBean ContextoOptica contexto;
     @MockBean ServicioJwt jwt;
     @MockBean ServicioOpticas opticas;
+    @MockBean cl.opticas.api.sucursales.ServicioSucursales sucursales;
     @MockBean ServicioAuditoria servicioAuditoria;
 
     @BeforeEach
@@ -70,14 +71,17 @@ class SeguridadReservaTest {
     @ParameterizedTest
     @ValueSource(strings = {"", ",\"pacienteRut\":null", ",\"pacienteRut\":\"\"", ",\"pacienteRut\":\"   \""})
     void reservaAceptaRutOmitidoONuloOVacio(String campoRut) throws Exception {
-        when(agenda.reservar(eq(10L), any())).thenReturn(new ServicioAgenda.ReservaCreada(
+        var matriz = new cl.opticas.api.sucursales.Sucursal();
+        matriz.setId(1L);
+        when(sucursales.matriz(anyLong())).thenReturn(matriz);
+        when(agenda.reservar(eq(10L), any(), any())).thenReturn(new ServicioAgenda.ReservaCreada(
                 LocalDateTime.of(2099, 1, 1, 9, 0), LocalDateTime.of(2099, 1, 1, 9, 30), "Ana"));
         mvc.perform(post("/api/publico/opticas/vision-clara/reservas").contentType("application/json")
                 .content("{\"profesionalId\":1,\"fecha\":\"2099-01-01\",\"hora\":\"09:00\","
                         + "\"pacienteNombre\":\"Paciente\",\"pacienteTelefono\":\"123\"" + campoRut + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.profesionalNombre").value("Ana"));
-        verify(agenda).reservar(eq(10L), any());
+        verify(agenda).reservar(eq(10L), any(), any());
     }
 
     @Test

@@ -52,7 +52,7 @@ public class ControladorAgenda {
     @PostMapping
     public CitaDto crear(@Valid @RequestBody SolicitudCita solicitud) {
         contextoOptica.exigirOperador();
-        return servicioAgenda.crear(contextoOptica.opticaId(), solicitud);
+        return servicioAgenda.crear(contextoOptica.opticaId(), contextoOptica.sucursalId(), solicitud);
     }
 
     @PutMapping("/{id}")

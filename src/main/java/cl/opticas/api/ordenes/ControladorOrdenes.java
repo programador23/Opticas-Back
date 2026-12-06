@@ -34,12 +34,14 @@ public class ControladorOrdenes {
 
     @PostMapping("/cotizacion")
     public OrdenDto cotizar(@Valid @RequestBody SolicitudOrden solicitud) {
-        return servicioOrdenes.cotizar(contextoOptica.opticaId(), contextoOptica.usuarioId(), solicitud);
+        return servicioOrdenes.cotizar(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                contextoOptica.usuarioId(), solicitud);
     }
 
     @PostMapping("/confirmar")
     public OrdenDto confirmar(@Valid @RequestBody SolicitudOrden solicitud) {
-        return servicioOrdenes.confirmar(contextoOptica.opticaId(), contextoOptica.usuarioId(), solicitud);
+        return servicioOrdenes.confirmar(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                contextoOptica.usuarioId(), solicitud);
     }
 
     @GetMapping

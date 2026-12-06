@@ -55,7 +55,7 @@ public class ControladorProductos {
     @PostMapping
     public ProductoDto crear(@Valid @RequestBody SolicitudProducto solicitud) {
         contextoOptica.exigirAdmin();
-        return servicioProductos.crear(contextoOptica.opticaId(), solicitud);
+        return servicioProductos.crear(contextoOptica.opticaId(), contextoOptica.sucursalId(), solicitud);
     }
 
     @PutMapping("/{id}")

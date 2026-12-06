@@ -64,13 +64,14 @@ public class ServicioAgenda {
     }
 
     @Transactional
-    public CitaDto crear(Long opticaId, SolicitudCita solicitud) {
+    public CitaDto crear(Long opticaId, Long sucursalId, SolicitudCita solicitud) {
         profesionales.bloquear(opticaId, false);
         Profesional profesional = profesionales.obtener(opticaId, solicitud.profesionalId(), true);
         validarReferencias(opticaId, solicitud);
         profesionales.validarTurno(profesional, solicitud.inicio(), solicitud.fin(), null);
         Cita cita = new Cita();
         cita.setOpticaId(opticaId);
+        cita.setSucursalId(sucursalId);
         aplicar(cita, solicitud, profesional);
         return CitaDto.de(citaRepositorio.save(cita));
     }
@@ -106,7 +107,7 @@ public class ServicioAgenda {
     }
 
     @Transactional
-    public ReservaCreada reservar(Long opticaId, SolicitudReservaPublica solicitud) {
+    public ReservaCreada reservar(Long opticaId, Long sucursalId, SolicitudReservaPublica solicitud) {
         profesionales.bloquear(opticaId, true);
         Profesional p = profesionales.obtener(opticaId, solicitud.profesionalId(), true);
         String rut = solicitud.pacienteRut();
@@ -118,6 +119,7 @@ public class ServicioAgenda {
         profesionales.validarTurno(p, inicio, fin, null);
         Cita cita = new Cita();
         cita.setOpticaId(opticaId);
+        cita.setSucursalId(sucursalId);
         cita.setProfesionalId(p.getId());
         cita.setProfesionalNombre(p.getNombre());
         cita.setPacienteNombre(solicitud.pacienteNombre().trim());

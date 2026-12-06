@@ -13,14 +13,14 @@ public interface CorrelativoRepositorio extends JpaRepository<Correlativo, Corre
 
     @Modifying
     @Query(value = """
-            INSERT INTO correlativos (optica_id, tipo, ultimo_folio)
-            VALUES (:opticaId, :tipo, 0)
-            ON CONFLICT (optica_id, tipo) DO NOTHING
+            INSERT INTO correlativos (sucursal_id, tipo, ultimo_folio)
+            VALUES (:sucursalId, :tipo, 0)
+            ON CONFLICT (sucursal_id, tipo) DO NOTHING
             """, nativeQuery = true)
-    void asegurar(@Param("opticaId") Long opticaId, @Param("tipo") String tipo);
+    void asegurar(@Param("sucursalId") Long sucursalId, @Param("tipo") String tipo);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT c FROM Correlativo c WHERE c.id.opticaId = :opticaId AND c.id.tipo = :tipo")
-    Optional<Correlativo> bloquearParaActualizar(@Param("opticaId") Long opticaId,
+    @Query("SELECT c FROM Correlativo c WHERE c.id.sucursalId = :sucursalId AND c.id.tipo = :tipo")
+    Optional<Correlativo> bloquearParaActualizar(@Param("sucursalId") Long sucursalId,
                                                  @Param("tipo") String tipo);
 }
