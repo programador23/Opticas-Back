@@ -54,7 +54,7 @@ public class ControladorLibroRecetas {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             @RequestParam(defaultValue = "0") int pagina,
             @RequestParam(defaultValue = "20") int tamano) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         FiltroLibroRecetas filtro = new FiltroLibroRecetas(folio, texto, estado, desde, hasta);
         Pageable pageable = PageRequest.of(pagina, tamano);
         return Pagina.de(servicioRecetas.libro(contextoOptica.opticaId(), filtro, pageable,
@@ -63,10 +63,14 @@ public class ControladorLibroRecetas {
 
     @GetMapping("/{id}")
     public RecetaDto obtener(@PathVariable Long id) {
-        contextoOptica.exigirOperador();
+        contextoOptica.exigirMostrador();
         return servicioRecetas.obtener(id, contextoOptica.opticaId());
     }
 
+    /**
+     * Anular es un acto reservado: el vendedor consulta el libro, pero no
+     * deja sin efecto una receta emitida por un profesional.
+     */
     @PatchMapping("/{id}/anular")
     public RecetaDto anular(@PathVariable Long id, @RequestBody MotivoAnulacion solicitud) {
         contextoOptica.exigirOperador();
@@ -119,6 +123,7 @@ public class ControladorLibroRecetas {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta,
             HttpServletResponse response) throws IOException {
+        contextoOptica.exigirMostrador();
         Long opticaId = contextoOptica.opticaId();
         FiltroLibroRecetas filtro = new FiltroLibroRecetas(folio, texto, estado, desde, hasta);
         var recetas = servicioRecetas.libroCompleto(opticaId, filtro, profesionalDelUsuario());

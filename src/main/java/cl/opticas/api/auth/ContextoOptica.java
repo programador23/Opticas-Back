@@ -69,6 +69,19 @@ public class ContextoOptica {
     }
 
     /**
+     * Acceso de mostrador: administrador, tecnologo y vendedor. Cubre la
+     * agenda y la consulta del libro de recetas. No habilita actos reservados
+     * al profesional, como emitir o anular una receta.
+     */
+    public void exigirMostrador() {
+        UsuarioPrincipal principal = actual();
+        if (!principal.esAdmin() && !principal.esMaster() && !principal.esTecnologo()
+                && !principal.esVendedor()) {
+            throw ApiException.prohibido("Esta operacion requiere un usuario de la optica");
+        }
+    }
+
+    /**
      * Acceso al contenido clinico. El master queda fuera a proposito: es
      * administrador de plataforma, no profesional de la salud, y la ficha
      * clinica es reservada (Ley 20.584 art. 13). Tampoco tiene base de

@@ -57,10 +57,12 @@ class ConcurrenciaReservaPostgresTest {
             SolicitudReservaPublica solicitud = new SolicitudReservaPublica(profesionalId, fecha, "09:00",
                     "Prueba", "12345678-5", "123");
             CyclicBarrier inicio = new CyclicBarrier(2);
+            Long sucursalId = jdbc.queryForObject(
+                    "SELECT id FROM sucursales WHERE optica_id = ? AND es_matriz", Long.class, opticaId);
             Callable<Integer> reservar = () -> {
                 inicio.await(10, TimeUnit.SECONDS);
                 try {
-                    agenda.reservar(opticaId, solicitud);
+                    agenda.reservar(opticaId, sucursalId, solicitud);
                     return 201;
                 } catch (ApiException ex) {
                     return ex.getEstado().value();
@@ -116,7 +118,7 @@ class ConcurrenciaReservaPostgresTest {
     private String crearOptica(CyclicBarrier inicio, String nombre, String rut) throws Exception {
         inicio.await(10, TimeUnit.SECONDS);
         var solicitud = new SolicitudOptica(nombre, rut, "TEST", "TEST", null, null, "Administrador",
-                UUID.randomUUID() + "@test.invalid", "password123");
+                UUID.randomUUID() + "@test.invalid", "password123", null);
         long id = opticas.crear(solicitud).id();
         return opticas.enlace(id).slug();
     }

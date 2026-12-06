@@ -122,6 +122,11 @@ public class UsuarioPrincipal implements UserDetails {
         return "TECNOLOGO".equals(rol);
     }
 
+    /** Vendedor de mostrador: agenda, consulta el libro y cobra, sin anular. */
+    public boolean esVendedor() {
+        return "VENDEDOR".equals(rol);
+    }
+
     public Long getProfesionalId() {
         return profesionalId;
     }
