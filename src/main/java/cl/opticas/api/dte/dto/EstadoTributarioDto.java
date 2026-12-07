@@ -53,10 +53,16 @@ public record EstadoTributarioDto(
             long disponibles,
             Long folioDesde,
             Long folioHasta,
-            Long folioActual
+            Long folioActual,
+            long umbralAviso
     ) {
         public static Folios vacio() {
-            return new Folios(0, null, null, null);
+            return new Folios(0, null, null, null, 0);
+        }
+
+        /** Quedan folios, pero pocos: conviene descargar otro CAF. */
+        public boolean porAgotarse() {
+            return disponibles > 0 && disponibles <= umbralAviso;
         }
     }
 }

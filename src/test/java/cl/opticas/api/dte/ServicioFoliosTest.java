@@ -79,9 +79,19 @@ class ServicioFoliosTest {
     @DisplayName("Avisa cuando quedan pocos folios")
     void avisaPocosFolios() {
         when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
-                .thenReturn(List.of(rango(1, 500, 480)));
+                .thenReturn(List.of(rango(1, 500, 495)));
 
         assertThat(servicio.quedanPocos(10L, 39)).isTrue();
+        assertThat(servicio.disponibles(10L, 39)).isEqualTo(6);
+    }
+
+    @Test
+    @DisplayName("No avisa mientras queden folios de sobra")
+    void noAvisaConFoliosSuficientes() {
+        when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(rango(1, 500, 480)));
+
+        assertThat(servicio.quedanPocos(10L, 39)).isFalse();
         assertThat(servicio.disponibles(10L, 39)).isEqualTo(21);
     }
 

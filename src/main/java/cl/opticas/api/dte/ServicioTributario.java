@@ -52,7 +52,8 @@ public class ServicioTributario {
                         folios.stream().mapToLong(FolioCaf::disponibles).sum(),
                         folios.get(0).getFolioDesde(),
                         folios.get(folios.size() - 1).getFolioHasta(),
-                        folios.get(0).getFolioActual());
+                        folios.get(0).getFolioActual(),
+                        ServicioFolios.UMBRAL_AVISO);
 
         String motivo = motivoBloqueo(datos, certificado, resumenFolios);
         return new EstadoTributarioDto(

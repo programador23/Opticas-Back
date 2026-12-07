@@ -17,7 +17,7 @@ import java.util.List;
 public class ServicioFolios {
 
     /** Aviso cuando quedan pocos folios, para alcanzar a descargar otro CAF. */
-    static final long UMBRAL_AVISO = 50;
+    static final long UMBRAL_AVISO = 10;
 
     private final FolioCafRepositorio repositorio;
     private final ServicioCertificados servicioCertificados;
