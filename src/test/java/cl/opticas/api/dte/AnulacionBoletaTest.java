@@ -5,6 +5,7 @@ import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.ordenes.OrdenRepositorio;
+import cl.opticas.api.ordenes.PagoRepositorio;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -32,9 +33,10 @@ class AnulacionBoletaTest {
     private final ServicioFolios folios = mock(ServicioFolios.class);
     private final ServicioCertificados certificados = mock(ServicioCertificados.class);
     private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
+    private final PagoRepositorio pagos = mock(PagoRepositorio.class);
 
     private final ServicioDte servicio = new ServicioDte(documentos, ordenes, clientes,
-            opticas, tributario, folios, certificados, clienteApi);
+            opticas, tributario, folios, certificados, clienteApi, pagos);
 
     private DocumentoTributario boleta;
 

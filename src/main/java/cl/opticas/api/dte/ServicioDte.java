@@ -9,6 +9,8 @@ import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.ordenes.Orden;
 import cl.opticas.api.ordenes.OrdenRepositorio;
+import cl.opticas.api.ordenes.Pago;
+import cl.opticas.api.ordenes.PagoRepositorio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -48,6 +50,7 @@ public class ServicioDte {
     private final ServicioFolios servicioFolios;
     private final ServicioCertificados servicioCertificados;
     private final ClienteSimpleApi clienteSimpleApi;
+    private final PagoRepositorio pagoRepositorio;
 
     public ServicioDte(DocumentoTributarioRepositorio documentoRepositorio,
                        OrdenRepositorio ordenRepositorio,
@@ -56,7 +59,8 @@ public class ServicioDte {
                        ServicioTributario servicioTributario,
                        ServicioFolios servicioFolios,
                        ServicioCertificados servicioCertificados,
-                       ClienteSimpleApi clienteSimpleApi) {
+                       ClienteSimpleApi clienteSimpleApi,
+                       PagoRepositorio pagoRepositorio) {
         this.documentoRepositorio = documentoRepositorio;
         this.ordenRepositorio = ordenRepositorio;
         this.clienteRepositorio = clienteRepositorio;
@@ -65,6 +69,7 @@ public class ServicioDte {
         this.servicioFolios = servicioFolios;
         this.servicioCertificados = servicioCertificados;
         this.clienteSimpleApi = clienteSimpleApi;
+        this.pagoRepositorio = pagoRepositorio;
     }
 
     /**
@@ -89,6 +94,18 @@ public class ServicioDte {
         }
         if (orden.getTotalClp() <= 0) {
             throw ApiException.conflicto("La orden no tiene monto para facturar");
+        }
+
+        // La boleta es el respaldo del pago: no se emite mientras haya saldo.
+        long abonado = pagoRepositorio
+                .findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(ordenId).stream()
+                .mapToLong(Pago::getMontoClp)
+                .sum();
+        long saldo = Math.max(orden.getTotalClp() - abonado, 0);
+        if (saldo > 0) {
+            throw ApiException.conflicto(
+                    "La orden tiene un saldo pendiente de $" + saldo
+                            + ". Cobre el total antes de emitir la boleta.");
         }
 
         documentoRepositorio.findFirstByOrdenIdAndEstadoNotOrderByIdDesc(
