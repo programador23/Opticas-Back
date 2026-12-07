@@ -30,10 +30,11 @@ class AnulacionBoletaTest {
     private final OpticaRepositorio opticas = mock(OpticaRepositorio.class);
     private final ServicioTributario tributario = mock(ServicioTributario.class);
     private final ServicioFolios folios = mock(ServicioFolios.class);
+    private final ServicioCertificados certificados = mock(ServicioCertificados.class);
     private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
 
     private final ServicioDte servicio = new ServicioDte(documentos, ordenes, clientes,
-            opticas, tributario, folios, clienteApi);
+            opticas, tributario, folios, certificados, clienteApi);
 
     private DocumentoTributario boleta;
 
@@ -57,7 +58,12 @@ class AnulacionBoletaTest {
         when(tributario.datosObligatorios(10L)).thenReturn(new DatosTributarios());
         when(opticas.findById(10L)).thenReturn(Optional.of(new Optica()));
         when(folios.reservarSiguiente(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(500L);
-        when(clienteApi.enviarDte(anyString())).thenReturn("track-123");
+        when(folios.cafVigente(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(new byte[]{1});
+        when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1});
+        when(certificados.claveDescifrada(10L)).thenReturn("clave");
+        when(clienteApi.generarDte(anyString(), any(), any())).thenReturn("<DTE/>");
+        when(clienteApi.generarSobre(anyString(), any(), any())).thenReturn("<EnvioBOLETA/>");
+        when(clienteApi.enviarAlSii(any(), anyString(), anyString(), any())).thenReturn("track-123");
     }
 
     @Test
@@ -98,7 +104,7 @@ class AnulacionBoletaTest {
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("motivo");
 
-        verify(clienteApi, never()).enviarDte(anyString());
+        verify(clienteApi, never()).generarDte(anyString(), any(), any());
     }
 
     @Test
@@ -146,19 +152,19 @@ class AnulacionBoletaTest {
     }
 
     @Test
-    @DisplayName("El XML de la nota referencia el folio original")
-    void xmlReferenciaElOriginal() {
+    @DisplayName("El JSON de la nota referencia el folio original")
+    void jsonReferenciaElOriginal() {
         servicio.anular(10L, 1L, "Error en el monto");
 
         var capturado = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(clienteApi).enviarDte(capturado.capture());
-        String xml = capturado.getValue();
+        verify(clienteApi).generarDte(capturado.capture(), any(), any());
+        String json = capturado.getValue();
 
-        assertThat(xml).contains("<TipoDTE>61</TipoDTE>");
-        assertThat(xml).contains("<Folio>500</Folio>");
-        assertThat(xml).contains("<TpoDocRef>39</TpoDocRef>");
-        assertThat(xml).contains("<FolioRef>100</FolioRef>");
-        assertThat(xml).contains("<CodRef>1</CodRef>");
-        assertThat(xml).contains("Error en el monto");
+        assertThat(json).contains("\"TipoDTE\":61");
+        assertThat(json).contains("\"Folio\":500");
+        assertThat(json).contains("\"TipoDocumento\":\"39\"");
+        assertThat(json).contains("\"Folio\":100");
+        assertThat(json).contains("\"Codigo\":1");
+        assertThat(json).contains("Error en el monto");
     }
 }

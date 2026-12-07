@@ -21,8 +21,10 @@ class ServicioFoliosTest {
     private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
     private final ConfiguracionSimpleApi configuracion = new ConfiguracionSimpleApi(
             "clave", "https://api.simpleapi.cl", "CERTIFICACION");
+    private final cl.opticas.api.opticas.OpticaRepositorio opticas =
+            mock(cl.opticas.api.opticas.OpticaRepositorio.class);
     private final ServicioFolios servicio = new ServicioFolios(
-            repositorio, certificados, clienteApi, configuracion);
+            repositorio, certificados, clienteApi, configuracion, opticas);
 
     private FolioCaf rango(long desde, long hasta, long actual) {
         FolioCaf folio = new FolioCaf();
@@ -105,11 +107,14 @@ class ServicioFoliosTest {
     @Test
     @DisplayName("Descargar un CAF nuevo lo deja listo para usar")
     void descargaCafDelSii() {
+        var optica = new cl.opticas.api.opticas.Optica();
+        optica.setRutEmpresa("76543210-3");
+        when(opticas.findById(10L)).thenReturn(Optional.of(optica));
         when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
                 .thenReturn(List.of());
         when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1, 2, 3});
         when(certificados.claveDescifrada(10L)).thenReturn("clave");
-        when(clienteApi.descargarCaf(39, new byte[]{1, 2, 3}, "clave"))
+        when(clienteApi.descargarCaf(39, new byte[]{1, 2, 3}, "clave", "76543210-3"))
                 .thenReturn(new ClienteSimpleApi.CafDescargado(1, 500, "<CAF/>"));
         when(repositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
 

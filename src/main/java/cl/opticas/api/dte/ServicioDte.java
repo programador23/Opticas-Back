@@ -1,4 +1,4 @@
-package cl.opticas.api.dte;
+﻿package cl.opticas.api.dte;
 
 import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
@@ -14,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -41,6 +42,7 @@ public class ServicioDte {
     private final OpticaRepositorio opticaRepositorio;
     private final ServicioTributario servicioTributario;
     private final ServicioFolios servicioFolios;
+    private final ServicioCertificados servicioCertificados;
     private final ClienteSimpleApi clienteSimpleApi;
 
     public ServicioDte(DocumentoTributarioRepositorio documentoRepositorio,
@@ -49,6 +51,7 @@ public class ServicioDte {
                        OpticaRepositorio opticaRepositorio,
                        ServicioTributario servicioTributario,
                        ServicioFolios servicioFolios,
+                       ServicioCertificados servicioCertificados,
                        ClienteSimpleApi clienteSimpleApi) {
         this.documentoRepositorio = documentoRepositorio;
         this.ordenRepositorio = ordenRepositorio;
@@ -56,6 +59,7 @@ public class ServicioDte {
         this.opticaRepositorio = opticaRepositorio;
         this.servicioTributario = servicioTributario;
         this.servicioFolios = servicioFolios;
+        this.servicioCertificados = servicioCertificados;
         this.clienteSimpleApi = clienteSimpleApi;
     }
 
@@ -122,77 +126,101 @@ public class ServicioDte {
         documento.setEmitidoEn(LocalDateTime.now());
         documento.setActualizadoEn(LocalDateTime.now());
 
-        String xml = construirXml(optica, datos, documento, orden);
-        documento.setXmlDte(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
+        String clave = servicioCertificados.claveDescifrada(opticaId);
+        byte[] caf = servicioFolios.cafVigente(opticaId, DocumentoTributario.BOLETA_ELECTRONICA);
 
-        try {
-            String trackId = clienteSimpleApi.enviarDte(xml);
-            documento.setTrackId(trackId);
-            documento.setEstado("ENVIADO");
-        } catch (RuntimeException ex) {
-            // El folio se libera con el rollback: no se quema un numero del SII.
-            registro.warn("No fue posible enviar la boleta de la orden {}: {}",
-                    ordenId, ex.getMessage());
-            throw ex;
-        }
+        // Paso 1: SimpleAPI timbra y firma el DTE.
+        String jsonDte = construirJsonDte(optica, datos, documento, cliente, clave);
+        String xmlDte = clienteSimpleApi.generarDte(jsonDte, certificado, caf);
+        documento.setXmlDte(xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // Paso 2: se arma el sobre EnvioBOLETA.
+        String jsonSobre = construirJsonSobre(optica, datos, clave);
+        String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
+                xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // Paso 3: se envia al SII.
+        String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
+                clave, sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        documento.setTrackId(trackId);
+        documento.setEstado("ENVIADO");
 
         DocumentoTributario guardado = documentoRepositorio.save(documento);
         return DocumentoDto.de(guardado, orden.getNumeroOrden());
     }
 
     /**
-     * Construye el XML del DTE segun el formato del SII.
+     * JSON que SimpleAPI espera en {@code /api/v1/dte/generar}.
      *
-     * <p>La firma electronica se delega a SimpleAPI: el certificado viaja en
-     * la peticion y el servicio devuelve el documento timbrado. Construir y
-     * firmar el XML completo en el backend requeriria replicar el esquema
-     * completo del SII, que cambia con cada resolucion.
+     * <p>La boleta (tipo 39) usa nombres de campo distintos a la factura:
+     * {@code RazonSocialBoleta} y {@code GiroBoleta} en vez de
+     * {@code RazonSocial} y {@code Giro}.
      */
-    private String construirXml(Optica optica, DatosTributarios datos,
-                                DocumentoTributario documento, Orden orden) {
-        StringBuilder xml = new StringBuilder();
-        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        xml.append("<DTE version=\"1.0\">");
-        xml.append("<Documento ID=\"F").append(documento.getFolio()).append("T")
-                .append(documento.getTipoDte()).append("\">");
-        xml.append("<Encabezado>");
-        xml.append("<IdDoc>");
-        xml.append("<TipoDTE>").append(documento.getTipoDte()).append("</TipoDTE>");
-        xml.append("<Folio>").append(documento.getFolio()).append("</Folio>");
-        xml.append("<FchEmis>").append(documento.getEmitidoEn().toLocalDate()).append("</FchEmis>");
-        xml.append("</IdDoc>");
-        xml.append("<Emisor>");
-        xml.append("<RUTEmisor>").append(escapar(optica.getRutEmpresa())).append("</RUTEmisor>");
-        xml.append("<RznSocEmisor>").append(escapar(datos.getRazonSocial())).append("</RznSocEmisor>");
-        xml.append("<GiroEmisor>").append(escapar(datos.getGiroSii())).append("</GiroEmisor>");
-        xml.append("<Acteco>").append(datos.getActeco()).append("</Acteco>");
-        xml.append("<CdgSIISucur>").append(datos.getCodigoSucursal()).append("</CdgSIISucur>");
-        xml.append("<DirOrigen>").append(escapar(datos.getDireccion())).append("</DirOrigen>");
-        xml.append("<CmnaOrigen>").append(escapar(datos.getComuna())).append("</CmnaOrigen>");
-        xml.append("</Emisor>");
-        xml.append("<Receptor>");
-        xml.append("<RUTRecep>").append(escapar(documento.getReceptorRut())).append("</RUTRecep>");
-        xml.append("<RznSocRecep>").append(escapar(documento.getReceptorNombre()))
-                .append("</RznSocRecep>");
-        xml.append("</Receptor>");
-        xml.append("<Totales>");
-        xml.append("<MntNeto>").append(documento.getNetoClp()).append("</MntNeto>");
-        xml.append("<TasaIVA>19</TasaIVA>");
-        xml.append("<IVA>").append(documento.getIvaClp()).append("</IVA>");
-        xml.append("<MntTotal>").append(documento.getTotalClp()).append("</MntTotal>");
-        xml.append("</Totales>");
-        xml.append("</Encabezado>");
-        xml.append("<Detalle>");
-        xml.append("<NroLinDet>1</NroLinDet>");
-        xml.append("<NmbItem>").append(escapar("Servicios opticos orden N° "
-                + orden.getNumeroOrden())).append("</NmbItem>");
-        xml.append("<QtyItem>1</QtyItem>");
-        xml.append("<PrcItem>").append(documento.getTotalClp()).append("</PrcItem>");
-        xml.append("<MontoItem>").append(documento.getTotalClp()).append("</MontoItem>");
-        xml.append("</Detalle>");
-        xml.append("</Documento>");
-        xml.append("</DTE>");
-        return xml.toString();
+    private String construirJsonDte(Optica optica, DatosTributarios datos,
+                                    DocumentoTributario documento, Cliente cliente,
+                                    String clavePfx) {
+        StringBuilder json = new StringBuilder();
+        json.append("{\"Documento\":{");
+        json.append("\"Encabezado\":{");
+        json.append("\"IdentificacionDTE\":{");
+        json.append("\"TipoDTE\":").append(documento.getTipoDte()).append(",");
+        json.append("\"Folio\":").append(documento.getFolio()).append(",");
+        json.append("\"FechaEmision\":\"").append(documento.getEmitidoEn().toLocalDate())
+                .append("\",");
+        // 3 = boleta de venta y servicios.
+        json.append("\"IndicadorServicio\":3},");
+        json.append("\"Emisor\":{");
+        json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
+        json.append("\"RazonSocialBoleta\":\"").append(escaparJson(datos.getRazonSocial()))
+                .append("\",");
+        json.append("\"GiroBoleta\":\"").append(escaparJson(datos.getGiroSii())).append("\",");
+        json.append("\"DireccionOrigen\":\"").append(escaparJson(datos.getDireccion()))
+                .append("\",");
+        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"},");
+        json.append("\"Receptor\":{");
+        json.append("\"Rut\":\"").append(escaparJson(documento.getReceptorRut())).append("\",");
+        json.append("\"RazonSocial\":\"").append(escaparJson(documento.getReceptorNombre()))
+                .append("\"");
+        if (cliente.getTelefonoWhatsapp() != null && !cliente.getTelefonoWhatsapp().isBlank()) {
+            json.append(",\"Contacto\":\"").append(escaparJson(cliente.getTelefonoWhatsapp()))
+                    .append("\"");
+        }
+        json.append("},");
+        json.append("\"Totales\":{");
+        json.append("\"MontoNeto\":").append(documento.getNetoClp()).append(",");
+        json.append("\"IVA\":").append(documento.getIvaClp()).append(",");
+        json.append("\"MontoTotal\":").append(documento.getTotalClp()).append("}");
+        json.append("},");
+        json.append("\"Detalles\":[{");
+        json.append("\"IndicadorExento\":0,");
+        json.append("\"Nombre\":\"").append(escaparJson("Servicios opticos")).append("\",");
+        json.append("\"Descripcion\":\"").append(escaparJson("Orden N° "
+                + documento.getOrdenId())).append("\",");
+        json.append("\"Cantidad\":1.0,");
+        json.append("\"UnidadMedida\":\"un\",");
+        json.append("\"Precio\":").append(documento.getTotalClp()).append(".0,");
+        json.append("\"Descuento\":0,");
+        json.append("\"Recargo\":0,");
+        json.append("\"MontoItem\":").append(documento.getTotalClp());
+        json.append("}]},");
+        json.append("\"Certificado\":{");
+        json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
+        json.append("\"Password\":\"").append(escaparJson(clavePfx)).append("\"}}");
+        return json.toString();
+    }
+
+    /** JSON que SimpleAPI espera en {@code /api/v1/envio/generar}. */
+    private String construirJsonSobre(Optica optica, DatosTributarios datos, String clavePfx) {
+        return "{\"Certificado\":{"
+                + "\"Password\":\"" + escaparJson(clavePfx) + "\","
+                + "\"Rut\":\"" + escaparJson(optica.getRutEmpresa()) + "\"},"
+                + "\"Caratula\":{"
+                + "\"RutEmisor\":\"" + escaparJson(optica.getRutEmpresa()) + "\","
+                // El SII recibe los envios de boleta en este RUT fijo.
+                + "\"RutReceptor\":\"60803000-K\","
+                + "\"FechaResolucion\":\"" + LocalDate.now() + "\","
+                + "\"NumeroResolucion\":0}}";
     }
 
     /**
@@ -260,10 +288,20 @@ public class ServicioDte {
         nota.setEmitidoEn(LocalDateTime.now());
         nota.setActualizadoEn(LocalDateTime.now());
 
-        String xml = construirXmlNotaCredito(optica, datos, nota, original);
-        nota.setXmlDte(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
+        String clave = servicioCertificados.claveDescifrada(opticaId);
+        byte[] caf = servicioFolios.cafVigente(opticaId, DocumentoTributario.NOTA_CREDITO);
 
-        String trackId = clienteSimpleApi.enviarDte(xml);
+        String jsonDte = construirJsonNotaCredito(optica, datos, nota, original, clave);
+        String xmlDte = clienteSimpleApi.generarDte(jsonDte, certificado, caf);
+        nota.setXmlDte(xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        String jsonSobre = construirJsonSobre(optica, datos, clave);
+        String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
+                xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
+                clave, sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         nota.setTrackId(trackId);
         nota.setEstado("ENVIADO");
 
@@ -276,72 +314,72 @@ public class ServicioDte {
     }
 
     /**
-     * XML de la nota de credito. Referencia el documento original en
-     * {@code <Referencia>}, que es lo que el SII usa para vincular ambos.
+     * JSON de la nota de credito. Referencia el documento original en
+     * {@code Referencias}, que es lo que el SII usa para vincular ambos.
      */
-    private String construirXmlNotaCredito(Optica optica, DatosTributarios datos,
-                                           DocumentoTributario nota,
-                                           DocumentoTributario original) {
-        StringBuilder xml = new StringBuilder();
-        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
-        xml.append("<DTE version=\"1.0\">");
-        xml.append("<Documento ID=\"F").append(nota.getFolio()).append("T")
-                .append(nota.getTipoDte()).append("\">");
-        xml.append("<Encabezado>");
-        xml.append("<IdDoc>");
-        xml.append("<TipoDTE>").append(nota.getTipoDte()).append("</TipoDTE>");
-        xml.append("<Folio>").append(nota.getFolio()).append("</Folio>");
-        xml.append("<FchEmis>").append(nota.getEmitidoEn().toLocalDate()).append("</FchEmis>");
-        xml.append("</IdDoc>");
-        xml.append("<Emisor>");
-        xml.append("<RUTEmisor>").append(escapar(optica.getRutEmpresa())).append("</RUTEmisor>");
-        xml.append("<RznSocEmisor>").append(escapar(datos.getRazonSocial())).append("</RznSocEmisor>");
-        xml.append("<GiroEmisor>").append(escapar(datos.getGiroSii())).append("</GiroEmisor>");
-        xml.append("<Acteco>").append(datos.getActeco()).append("</Acteco>");
-        xml.append("<CdgSIISucur>").append(datos.getCodigoSucursal()).append("</CdgSIISucur>");
-        xml.append("<DirOrigen>").append(escapar(datos.getDireccion())).append("</DirOrigen>");
-        xml.append("<CmnaOrigen>").append(escapar(datos.getComuna())).append("</CmnaOrigen>");
-        xml.append("</Emisor>");
-        xml.append("<Receptor>");
-        xml.append("<RUTRecep>").append(escapar(nota.getReceptorRut())).append("</RUTRecep>");
-        xml.append("<RznSocRecep>").append(escapar(nota.getReceptorNombre()))
-                .append("</RznSocRecep>");
-        xml.append("</Receptor>");
-        xml.append("<Totales>");
-        xml.append("<MntNeto>").append(nota.getNetoClp()).append("</MntNeto>");
-        xml.append("<TasaIVA>19</TasaIVA>");
-        xml.append("<IVA>").append(nota.getIvaClp()).append("</IVA>");
-        xml.append("<MntTotal>").append(nota.getTotalClp()).append("</MntTotal>");
-        xml.append("</Totales>");
-        xml.append("</Encabezado>");
-        xml.append("<Detalle>");
-        xml.append("<NroLinDet>1</NroLinDet>");
-        xml.append("<NmbItem>").append(escapar("Anulacion boleta folio "
-                + original.getFolio())).append("</NmbItem>");
-        xml.append("<QtyItem>1</QtyItem>");
-        xml.append("<PrcItem>").append(nota.getTotalClp()).append("</PrcItem>");
-        xml.append("<MontoItem>").append(nota.getTotalClp()).append("</MontoItem>");
-        xml.append("</Detalle>");
-        xml.append("<Referencia>");
-        xml.append("<NroLinRef>1</NroLinRef>");
-        xml.append("<TpoDocRef>").append(original.getTipoDte()).append("</TpoDocRef>");
-        xml.append("<FolioRef>").append(original.getFolio()).append("</FolioRef>");
-        xml.append("<FchRef>").append(original.getEmitidoEn().toLocalDate()).append("</FchRef>");
+    private String construirJsonNotaCredito(Optica optica, DatosTributarios datos,
+                                            DocumentoTributario nota,
+                                            DocumentoTributario original, String clavePfx) {
+        StringBuilder json = new StringBuilder();
+        json.append("{\"Documento\":{");
+        json.append("\"Encabezado\":{");
+        json.append("\"IdentificacionDTE\":{");
+        json.append("\"TipoDTE\":").append(nota.getTipoDte()).append(",");
+        json.append("\"Folio\":").append(nota.getFolio()).append(",");
+        json.append("\"FechaEmision\":\"").append(nota.getEmitidoEn().toLocalDate())
+                .append("\",");
+        json.append("\"IndicadorServicio\":3},");
+        json.append("\"Emisor\":{");
+        json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
+        json.append("\"RazonSocialBoleta\":\"").append(escaparJson(datos.getRazonSocial()))
+                .append("\",");
+        json.append("\"GiroBoleta\":\"").append(escaparJson(datos.getGiroSii())).append("\",");
+        json.append("\"DireccionOrigen\":\"").append(escaparJson(datos.getDireccion()))
+                .append("\",");
+        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"},");
+        json.append("\"Receptor\":{");
+        json.append("\"Rut\":\"").append(escaparJson(nota.getReceptorRut())).append("\",");
+        json.append("\"RazonSocial\":\"").append(escaparJson(nota.getReceptorNombre()))
+                .append("\"},");
+        json.append("\"Totales\":{");
+        json.append("\"MontoNeto\":").append(nota.getNetoClp()).append(",");
+        json.append("\"IVA\":").append(nota.getIvaClp()).append(",");
+        json.append("\"MontoTotal\":").append(nota.getTotalClp()).append("}");
+        json.append("},");
+        json.append("\"Detalles\":[{");
+        json.append("\"IndicadorExento\":0,");
+        json.append("\"Nombre\":\"").append(escaparJson("Anulacion boleta")).append("\",");
+        json.append("\"Descripcion\":\"").append(escaparJson("Anula boleta folio "
+                + original.getFolio())).append("\",");
+        json.append("\"Cantidad\":1.0,");
+        json.append("\"UnidadMedida\":\"un\",");
+        json.append("\"Precio\":").append(nota.getTotalClp()).append(".0,");
+        json.append("\"Descuento\":0,");
+        json.append("\"Recargo\":0,");
+        json.append("\"MontoItem\":").append(nota.getTotalClp());
+        json.append("}],");
+        json.append("\"Referencias\":[{");
+        json.append("\"TipoDocumento\":\"").append(original.getTipoDte()).append("\",");
+        json.append("\"Folio\":").append(original.getFolio()).append(",");
+        json.append("\"Fecha\":\"").append(original.getEmitidoEn().toLocalDate()).append("\",");
         // Codigo 1 = anula el documento completo.
-        xml.append("<CodRef>1</CodRef>");
-        xml.append("<RazonRef>").append(escapar(nota.getMotivoAnulacion())).append("</RazonRef>");
-        xml.append("</Referencia>");
-        xml.append("</Documento>");
-        xml.append("</DTE>");
-        return xml.toString();
+        json.append("\"Codigo\":1,");
+        json.append("\"Razon\":\"").append(escaparJson(nota.getMotivoAnulacion())).append("\"");
+        json.append("}]},");
+        json.append("\"Certificado\":{");
+        json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
+        json.append("\"Password\":\"").append(escaparJson(clavePfx)).append("\"}}");
+        return json.toString();
     }
 
-    private String escapar(String valor) {
+    /** Escapa un valor para incrustarlo en un JSON armado a mano. */
+    private String escaparJson(String valor) {
         if (valor == null) return "";
-        return valor.replace("&", "&amp;")
-                .replace("<", "&lt;")
-                .replace(">", "&gt;")
-                .replace("\"", "&quot;");
+        return valor.replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
     }
 
     @Transactional(readOnly = true)
@@ -394,7 +432,7 @@ public class ServicioDte {
                     "El documento aun no fue enviado al SII. No hay PDF que generar.");
         }
 
-        byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getTrackId());
+        byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getXmlDte());
         documento.setPdfDte(pdf);
         documento.setActualizadoEn(LocalDateTime.now());
         documentoRepositorio.save(documento);
@@ -417,14 +455,21 @@ public class ServicioDte {
             return DocumentoDto.de(documento, null);
         }
 
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        String rutEmisor = optica.getRutEmpresa();
+        byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
+        String clave = servicioCertificados.claveDescifrada(opticaId);
         ClienteSimpleApi.EstadoEnvio estado = clienteSimpleApi
-                .consultarEstado(documento.getTrackId());
+                .consultarEstado(rutEmisor, documento.getReceptorRut(), documento.getFolio(),
+                        documento.getTotalClp(), documento.getEmitidoEn().toLocalDate().toString(),
+                        documento.getTipoDte(), certificado, rutEmisor, clave);
         documento.setRespuestaSii(estado.detalle());
         documento.setActualizadoEn(LocalDateTime.now());
 
         switch (estado.estado().toUpperCase()) {
-            case "ACEPTADO", "EPR" -> documento.setEstado("ACEPTADO");
-            case "RECHAZADO", "RCT", "RFR" -> documento.setEstado("RECHAZADO");
+            case "DOK", "EPR" -> documento.setEstado("ACEPTADO");
+            case "RCT", "RFR", "FAN", "FAU" -> documento.setEstado("RECHAZADO");
             default -> {
                 // Sigue pendiente: el SII puede demorar en responder.
             }

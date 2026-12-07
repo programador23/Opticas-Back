@@ -5,33 +5,48 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.Base64;
+import java.util.UUID;
 
 /**
  * Cliente HTTP de SimpleAPI-DTE.
  *
- * <p>SimpleAPI recibe el DTE ya firmado y lo envia al SII. La firma la hace
- * el backend con el certificado de la optica: la API key solo autentica la
- * llamada, no reemplaza al certificado.
+ * <p>El flujo real tiene tres pasos, no uno:
+ * <ol>
+ *   <li>{@code POST /api/v1/dte/generar} — recibe el JSON del documento, el
+ *       .pfx y el CAF; devuelve el XML del DTE ya timbrado y firmado.</li>
+ *   <li>{@code POST /api/v1/envio/generar} — arma el sobre EnvioBOLETA con el
+ *       XML anterior.</li>
+ *   <li>{@code POST /api/v1/envio/enviar} — sube el sobre al SII y devuelve el
+ *       track id para consultar el estado.</li>
+ * </ol>
  *
- * <p>Sin API key configurada el modulo responde 503 y el resto del sistema
- * sigue funcionando.
+ * <p>Todas las llamadas son {@code multipart/form-data} con un campo
+ * {@code input} (JSON) y archivos adjuntos. La autenticacion es la API key en
+ * el encabezado {@code Authorization}, sin el prefijo Bearer.
  */
 @Component
 public class ClienteSimpleApi {
 
     private static final Logger registro = LoggerFactory.getLogger(ClienteSimpleApi.class);
-    private static final Duration ESPERA = Duration.ofSeconds(30);
+    private static final Duration ESPERA = Duration.ofSeconds(60);
+
+    /** Ambiente del SII: 0 = certificacion, 1 = produccion. */
+    private static final int AMBIENTE_CERTIFICACION = 0;
+    private static final int AMBIENTE_PRODUCCION = 1;
+
+    /** Tipo de envio: 1 = EnvioDTE (facturas), 2 = EnvioBoleta. */
+    private static final int TIPO_ENVIO_BOLETA = 2;
 
     private final ConfiguracionSimpleApi configuracion;
     private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(10))
+            .connectTimeout(Duration.ofSeconds(15))
             .build();
 
     public ClienteSimpleApi(ConfiguracionSimpleApi configuracion) {
@@ -43,48 +58,136 @@ public class ClienteSimpleApi {
     }
 
     /**
-     * Envia un DTE firmado al SII.
+     * Paso 1: genera el DTE timbrado y firmado.
      *
-     * @return el track id que el SII asigna para consultar el estado.
+     * @param jsonDocumento JSON con Documento + Certificado
+     * @param certificadoPfx archivo .pfx de la optica
+     * @param cafXml archivo CAF del SII con el rango de folios
+     * @return el XML del DTE listo para enviar
      */
-    public String enviarDte(String xmlFirmado) {
+    public String generarDte(String jsonDocumento, byte[] certificadoPfx, byte[] cafXml) {
         exigirConfigurado();
-        String cuerpo = "{\"xml\":\"" + escaparJson(xmlFirmado) + "\"}";
-        Respuesta respuesta = post("/dte/enviar", cuerpo);
+        Multipart cuerpo = new Multipart()
+                .campo("input", jsonDocumento)
+                .archivo("files", "certificado.pfx", certificadoPfx)
+                .archivo("files2", "caf.xml", cafXml);
+        Respuesta respuesta = post("/api/v1/dte/generar", cuerpo);
         if (respuesta.estado() >= 400) {
-            registro.warn("SimpleAPI rechazo el envio del DTE: {} {}", respuesta.estado(),
-                    respuesta.cuerpo());
+            registro.warn("SimpleAPI rechazo la generacion del DTE: {} {}",
+                    respuesta.estado(), respuesta.cuerpo());
             throw ApiException.conflicto(
-                    "El SII rechazo el documento. Revise los datos tributarios.");
+                    "El SII rechazo el documento. Revise los datos tributarios y el CAF.");
+        }
+        String xml = respuesta.cuerpo();
+        if (xml == null || !xml.contains("<DTE")) {
+            throw ApiException.conflicto("SimpleAPI no devolvio un DTE valido");
+        }
+        return xml;
+    }
+
+    /**
+     * Paso 2: arma el sobre EnvioBOLETA que agrupa los DTE.
+     *
+     * @param jsonCaratula JSON con Certificado + Caratula
+     * @param certificadoPfx archivo .pfx
+     * @param xmlDte el DTE generado en el paso 1
+     * @return el XML del sobre listo para enviar
+     */
+    public String generarSobre(String jsonCaratula, byte[] certificadoPfx, byte[] xmlDte) {
+        exigirConfigurado();
+        Multipart cuerpo = new Multipart()
+                .campo("input", jsonCaratula)
+                .archivo("files", "certificado.pfx", certificadoPfx)
+                .archivo("files2", "dte.xml", xmlDte);
+        Respuesta respuesta = post("/api/v1/envio/generar", cuerpo);
+        if (respuesta.estado() >= 400) {
+            registro.warn("SimpleAPI rechazo la generacion del sobre: {} {}",
+                    respuesta.estado(), respuesta.cuerpo());
+            throw ApiException.conflicto("No fue posible armar el sobre de envio al SII");
+        }
+        String xml = respuesta.cuerpo();
+        if (xml == null || !xml.contains("EnvioBOLETA")) {
+            throw ApiException.conflicto("SimpleAPI no devolvio un sobre valido");
+        }
+        return xml;
+    }
+
+    /**
+     * Paso 3: envia el sobre al SII.
+     *
+     * @return el track id para consultar el estado despues.
+     */
+    public String enviarAlSii(byte[] certificadoPfx, String rutEnvia,
+                              String clavePfx, byte[] sobreXml) {
+        exigirConfigurado();
+        String json = "{\"Certificado\":{\"Password\":\"" + escaparJson(clavePfx) + "\","
+                + "\"Rut\":\"" + escaparJson(rutEnvia) + "\"},"
+                + "\"Ambiente\":" + ambiente() + ","
+                + "\"Tipo\":" + TIPO_ENVIO_BOLETA + "}";
+        Multipart cuerpo = new Multipart()
+                .campo("input", json)
+                .archivo("files", "certificado.pfx", certificadoPfx)
+                .archivo("files2", "envio.xml", sobreXml);
+        Respuesta respuesta = post("/api/v1/envio/enviar", cuerpo);
+        if (respuesta.estado() >= 400) {
+            registro.warn("SimpleAPI rechazo el envio al SII: {} {}",
+                    respuesta.estado(), respuesta.cuerpo());
+            throw ApiException.conflicto("El SII rechazo el envio del documento");
         }
         String trackId = extraerCampo(respuesta.cuerpo(), "trackId");
         if (trackId == null || trackId.isBlank()) {
             throw ApiException.conflicto(
-                    "SimpleAPI no devolvio el identificador de seguimiento del documento");
+                    "SimpleAPI no devolvio el identificador de seguimiento del envio");
         }
         return trackId;
     }
 
-    /** Consulta el estado del documento en el SII. */
-    public EstadoEnvio consultarEstado(String trackId) {
+    /**
+     * Consulta el estado del DTE en el SII.
+     *
+     * <p>Los estados posibles son DOK (recibido y conforme), FAN (no recibido),
+     * FAU (no encontrado), RCT (rechazado) y EPR (en proceso).
+     */
+    public EstadoEnvio consultarEstado(String rutEmisor, String rutReceptor, long folio,
+                                       long total, String fechaDte, int tipoDte,
+                                       byte[] certificadoPfx, String rutEnvia, String clavePfx) {
         exigirConfigurado();
-        Respuesta respuesta = get("/dte/estado/" + trackId);
+        String json = "{\"Certificado\":{\"Password\":\"" + escaparJson(clavePfx) + "\","
+                + "\"Rut\":\"" + escaparJson(rutEnvia) + "\"},"
+                + "\"RutEmpresa\":\"" + escaparJson(rutEmisor) + "\","
+                + "\"RutReceptor\":\"" + escaparJson(rutReceptor) + "\","
+                + "\"Folio\":" + folio + ","
+                + "\"Total\":" + total + ","
+                + "\"FechaDTE\":\"" + escaparJson(fechaDte) + "\","
+                + "\"Tipo\":" + tipoDte + ","
+                + "\"Ambiente\":" + ambiente() + ","
+                + "\"ServidorBoletaREST\":true}";
+        Multipart cuerpo = new Multipart()
+                .campo("input", json)
+                .archivo("files", "certificado.pfx", certificadoPfx);
+        Respuesta respuesta = post("/api/v1/consulta/dte", cuerpo);
         if (respuesta.estado() >= 400) {
             return new EstadoEnvio("DESCONOCIDO", respuesta.cuerpo());
         }
         String estado = extraerCampo(respuesta.cuerpo(), "estado");
-        return new EstadoEnvio(estado == null ? "DESCONOCIDO" : estado, respuesta.cuerpo());
+        String glosa = extraerCampo(respuesta.cuerpo(), "glosaEstado");
+        return new EstadoEnvio(estado == null ? "DESCONOCIDO" : estado,
+                glosa == null ? respuesta.cuerpo() : glosa);
     }
 
     /**
-     * Genera el PDF del documento ya aceptado.
+     * Genera el PDF de la boleta en formato 80mm.
      *
-     * <p>Se pide como bytes y no como texto: un PDF es binario y convertirlo a
-     * String lo corrompe.
+     * @param sobreXml el sobre aceptado por el SII
      */
-    public byte[] obtenerPdf(String trackId) {
+    public byte[] obtenerPdf(byte[] sobreXml) {
         exigirConfigurado();
-        HttpRequest peticion = base("/dte/pdf/" + trackId).GET().build();
+        String json = "{\"NumeroResolucion\":0,\"UnidadSII\":\"\","
+                + "\"FechaResolucion\":\"\",\"Ejecutivo\":\"\",\"Hora\":\"\"}";
+        Multipart cuerpo = new Multipart()
+                .campo("input", json)
+                .archivo("fileEnvio", "envio.xml", sobreXml);
+        HttpRequest peticion = peticionMultipart("/api/v1/impresion/pdf/80mm", cuerpo);
         try {
             HttpResponse<byte[]> respuesta = http.send(peticion,
                     HttpResponse.BodyHandlers.ofByteArray());
@@ -104,21 +207,22 @@ public class ClienteSimpleApi {
     /**
      * Descarga el CAF (rango de folios) desde el SII.
      *
-     * <p>El SII exige autenticarse con el certificado del emisor para entregar
-     * folios: la API key identifica a la plataforma, el certificado identifica
-     * a la optica.
-     *
-     * @return el XML del CAF y el rango autorizado.
+     * <p>El SII autentica al emisor con su certificado, no con la API key.
      */
-    public CafDescargado descargarCaf(Integer tipoDte, byte[] certificadoPfx, String clavePfx) {
+    public CafDescargado descargarCaf(int tipoDte, byte[] certificadoPfx, String clavePfx,
+                                      String rutEmisor) {
         exigirConfigurado();
-        String cuerpo = "{\"tipoDte\":" + tipoDte
-                + ",\"certificado\":\"" + Base64.getEncoder().encodeToString(certificadoPfx) + "\""
-                + ",\"claveCertificado\":\"" + escaparJson(clavePfx) + "\"}";
-        Respuesta respuesta = post("/folios/descargar", cuerpo);
+        String json = "{\"Certificado\":{\"Password\":\"" + escaparJson(clavePfx) + "\","
+                + "\"Rut\":\"" + escaparJson(rutEmisor) + "\"},"
+                + "\"TipoDTE\":" + tipoDte + ","
+                + "\"Ambiente\":" + ambiente() + "}";
+        Multipart cuerpo = new Multipart()
+                .campo("input", json)
+                .archivo("files", "certificado.pfx", certificadoPfx);
+        Respuesta respuesta = post("/api/v1/folios/descargar", cuerpo);
         if (respuesta.estado() >= 400) {
-            registro.warn("SimpleAPI rechazo la descarga de CAF: {} {}", respuesta.estado(),
-                    respuesta.cuerpo());
+            registro.warn("SimpleAPI rechazo la descarga de CAF: {} {}",
+                    respuesta.estado(), respuesta.cuerpo());
             throw ApiException.conflicto(
                     "No fue posible descargar el CAF. Verifique el certificado y el SII.");
         }
@@ -131,6 +235,10 @@ public class ClienteSimpleApi {
         return new CafDescargado(desde, hasta, xml);
     }
 
+    private int ambiente() {
+        return configuracion.produccion() ? AMBIENTE_PRODUCCION : AMBIENTE_CERTIFICACION;
+    }
+
     private void exigirConfigurado() {
         if (!configuracion.configurado()) {
             throw ApiException.solicitudInvalida(
@@ -138,27 +246,8 @@ public class ClienteSimpleApi {
         }
     }
 
-    private Respuesta post(String ruta, String cuerpo) {
-        HttpRequest peticion = base(ruta)
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(cuerpo, StandardCharsets.UTF_8))
-                .build();
-        return ejecutar(peticion);
-    }
-
-    private Respuesta get(String ruta) {
-        return ejecutar(base(ruta).GET().build());
-    }
-
-    private HttpRequest.Builder base(String ruta) {
-        return HttpRequest.newBuilder()
-                .uri(URI.create(configuracion.urlBase() + ruta))
-                .timeout(ESPERA)
-                .header("Authorization", "Bearer " + configuracion.apiKey())
-                .header("Accept", "application/json");
-    }
-
-    private Respuesta ejecutar(HttpRequest peticion) {
+    private Respuesta post(String ruta, Multipart cuerpo) {
+        HttpRequest peticion = peticionMultipart(ruta, cuerpo);
         try {
             HttpResponse<String> respuesta = http.send(peticion,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -170,6 +259,63 @@ public class ClienteSimpleApi {
             registro.warn("Fallo la llamada a SimpleAPI: {}", ex.getMessage());
             throw ApiException.conflicto(
                     "No fue posible comunicarse con el servicio de boletas. Reintente.");
+        }
+    }
+
+    private HttpRequest peticionMultipart(String ruta, Multipart cuerpo) {
+        String limite = "----Enfoca" + UUID.randomUUID().toString().replace("-", "");
+        byte[] contenido = cuerpo.construir(limite);
+        return HttpRequest.newBuilder()
+                .uri(URI.create(configuracion.urlBase() + ruta))
+                .timeout(ESPERA)
+                .header("Authorization", configuracion.apiKey())
+                .header("Content-Type", "multipart/form-data; boundary=" + limite)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(contenido))
+                .build();
+    }
+
+    /** Constructor de multipart/form-data sin dependencias externas. */
+    private static final class Multipart {
+        private final ByteArrayOutputStream salida = new ByteArrayOutputStream();
+
+        Multipart campo(String nombre, String valor) {
+            return parte(nombre, null, valor.getBytes(StandardCharsets.UTF_8));
+        }
+
+        Multipart archivo(String nombre, String nombreArchivo, byte[] contenido) {
+            return parte(nombre, nombreArchivo, contenido);
+        }
+
+        private Multipart parte(String nombre, String nombreArchivo, byte[] contenido) {
+            try {
+                salida.write(("--LIMITE\r\n").getBytes(StandardCharsets.UTF_8));
+                if (nombreArchivo == null) {
+                    salida.write(("Content-Disposition: form-data; name=\"" + nombre + "\"\r\n\r\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                } else {
+                    salida.write(("Content-Disposition: form-data; name=\"" + nombre
+                            + "\"; filename=\"" + nombreArchivo + "\"\r\n"
+                            + "Content-Type: application/octet-stream\r\n\r\n")
+                            .getBytes(StandardCharsets.UTF_8));
+                }
+                salida.write(contenido);
+                salida.write("\r\n".getBytes(StandardCharsets.UTF_8));
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException("No fue posible armar la peticion", ex);
+            }
+            return this;
+        }
+
+        byte[] construir(String limite) {
+            try {
+                salida.write(("--LIMITE--\r\n").getBytes(StandardCharsets.UTF_8));
+            } catch (java.io.IOException ex) {
+                throw new IllegalStateException("No fue posible cerrar la peticion", ex);
+            }
+            byte[] crudo = salida.toByteArray();
+            String texto = new String(crudo, StandardCharsets.ISO_8859_1)
+                    .replace("LIMITE", limite);
+            return texto.getBytes(StandardCharsets.ISO_8859_1);
         }
     }
 
@@ -212,6 +358,7 @@ public class ClienteSimpleApi {
     }
 
     private String escaparJson(String texto) {
+        if (texto == null) return "";
         return texto.replace("\\", "\\\\")
                 .replace("\"", "\\\"")
                 .replace("\n", "\\n")

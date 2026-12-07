@@ -23,15 +23,24 @@ public class ServicioFolios {
     private final ServicioCertificados servicioCertificados;
     private final ClienteSimpleApi clienteSimpleApi;
     private final ConfiguracionSimpleApi simpleApi;
+    private final cl.opticas.api.opticas.OpticaRepositorio opticaRepositorio;
 
     public ServicioFolios(FolioCafRepositorio repositorio,
                           ServicioCertificados servicioCertificados,
                           ClienteSimpleApi clienteSimpleApi,
-                          ConfiguracionSimpleApi simpleApi) {
+                          ConfiguracionSimpleApi simpleApi,
+                          cl.opticas.api.opticas.OpticaRepositorio opticaRepositorio) {
         this.repositorio = repositorio;
         this.servicioCertificados = servicioCertificados;
         this.clienteSimpleApi = clienteSimpleApi;
         this.simpleApi = simpleApi;
+        this.opticaRepositorio = opticaRepositorio;
+    }
+
+    private String rutEmpresa(Long opticaId) {
+        return opticaRepositorio.findById(opticaId)
+                .map(cl.opticas.api.opticas.Optica::getRutEmpresa)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
     }
 
     /**
@@ -69,6 +78,19 @@ public class ServicioFolios {
         return disponibles > 0 && disponibles <= UMBRAL_AVISO;
     }
 
+    /**
+     * XML del CAF que cubre el folio reservado. SimpleAPI lo necesita para
+     * timbrar el documento.
+     */
+    @Transactional(readOnly = true)
+    public byte[] cafVigente(Long opticaId, Integer tipoDte) {
+        return repositorio
+                .findFirstByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(opticaId, tipoDte)
+                .map(FolioCaf::getXmlCaf)
+                .orElseThrow(() -> ApiException.solicitudInvalida(
+                        "No hay CAF disponible para timbrar el documento"));
+    }
+
     @Transactional
     public FolioCaf registrar(Long opticaId, Integer tipoDte, long desde, long hasta,
                               byte[] xmlCaf, String ambiente) {
@@ -102,7 +124,7 @@ public class ServicioFolios {
         byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
         String clave = servicioCertificados.claveDescifrada(opticaId);
         ClienteSimpleApi.CafDescargado caf = clienteSimpleApi
-                .descargarCaf(tipoDte, certificado, clave);
+                .descargarCaf(tipoDte, certificado, clave, rutEmpresa(opticaId));
         return registrar(opticaId, tipoDte, caf.folioDesde(), caf.folioHasta(),
                 caf.xml().getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 simpleApi.ambiente());
