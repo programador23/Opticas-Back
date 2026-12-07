@@ -20,13 +20,13 @@ public class ConfiguracionSimpleApi {
 
     public ConfiguracionSimpleApi(
             @Value("${app.simpleapi.api-key:}") String apiKey,
-            @Value("${app.simpleapi.url-ventas:https://ventas.simpleapi.cl}") String urlVentas,
+            @Value("${app.simpleapi.url-ventas:https://api.simpleapi.cl}") String urlVentas,
             @Value("${app.simpleapi.url-servicios:https://servicios.simpleapi.cl}")
             String urlServicios,
             @Value("${app.simpleapi.ambiente:CERTIFICACION}") String ambiente) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.urlVentas = urlVentas == null || urlVentas.isBlank()
-                ? "https://ventas.simpleapi.cl" : urlVentas.trim();
+                ? "https://api.simpleapi.cl" : urlVentas.trim();
         this.urlServicios = urlServicios == null || urlServicios.isBlank()
                 ? "https://servicios.simpleapi.cl" : urlServicios.trim();
         this.ambiente = ambiente == null ? "CERTIFICACION" : ambiente.trim().toUpperCase();

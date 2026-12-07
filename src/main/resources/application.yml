@@ -83,8 +83,8 @@ app:
   simpleapi:
     # API key de SimpleAPI-DTE. Vacia = el modulo de boletas responde 503.
     api-key: ${SIMPLEAPI_KEY:}
-    # SimpleAPI separa la emision (ventas) de las utilidades (servicios).
-    url-ventas: ${SIMPLEAPI_URL_VENTAS:https://ventas.simpleapi.cl}
+    # SimpleAPI separa la emision (api) de las utilidades (servicios).
+    url-ventas: ${SIMPLEAPI_URL_VENTAS:https://api.simpleapi.cl}
     url-servicios: ${SIMPLEAPI_URL_SERVICIOS:https://servicios.simpleapi.cl}
     # CERTIFICACION mientras se prueba; PRODUCCION para emitir de verdad.
     ambiente: ${SIMPLEAPI_AMBIENTE:CERTIFICACION}

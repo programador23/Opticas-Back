@@ -140,7 +140,7 @@ public class ClienteSimpleApi {
                     respuesta.estado(), respuesta.cuerpo());
             throw ApiException.conflicto("El SII rechazo el envio del documento");
         }
-        String trackId = extraerCampo(respuesta.cuerpo(), "trackId");
+        String trackId = extraerValor(respuesta.cuerpo(), "trackId");
         if (trackId == null || trackId.isBlank()) {
             throw ApiException.conflicto(
                     "SimpleAPI no devolvio el identificador de seguimiento del envio");
@@ -175,8 +175,11 @@ public class ClienteSimpleApi {
         if (respuesta.estado() >= 400) {
             return new EstadoEnvio("DESCONOCIDO", respuesta.cuerpo());
         }
-        String estado = extraerCampo(respuesta.cuerpo(), "estado");
-        String glosa = extraerCampo(respuesta.cuerpo(), "glosaEstado");
+        String estado = extraerValor(respuesta.cuerpo(), "estado");
+        String glosa = extraerValor(respuesta.cuerpo(), "glosaEstado");
+        // Las boletas devuelven codigo/descripcion en vez de estado/glosaEstado.
+        if (estado == null) estado = extraerValor(respuesta.cuerpo(), "codigo");
+        if (glosa == null) glosa = extraerValor(respuesta.cuerpo(), "descripcion");
         return new EstadoEnvio(estado == null ? "DESCONOCIDO" : estado,
                 glosa == null ? respuesta.cuerpo() : glosa);
     }
@@ -193,7 +196,8 @@ public class ClienteSimpleApi {
         Multipart cuerpo = new Multipart()
                 .campo("input", json)
                 .archivo("fileEnvio", "envio.xml", sobreXml);
-        HttpRequest peticion = peticionMultipart("/api/v1/impresion/pdf/80mm", cuerpo);
+        HttpRequest peticion = peticionMultipart(configuracion.urlVentas(),
+                "/api/v1/impresion/pdf/80mm", cuerpo, ESPERA);
         try {
             HttpResponse<byte[]> respuesta = http.send(peticion,
                     HttpResponse.BodyHandlers.ofByteArray());
@@ -362,27 +366,43 @@ public class ClienteSimpleApi {
         }
     }
 
-    /** Extrae un campo de texto de un JSON plano sin traer una libreria extra. */
-    private String extraerCampo(String json, String campo) {
+    /**
+     * Lee un campo de un JSON plano sin importar si viene entre comillas o
+     * como numero. {@code trackId} llega como numero, {@code estado} como
+     * texto: el mismo lector sirve para ambos.
+     */
+    private String extraerValor(String json, String campo) {
         if (json == null) return null;
         String patron = "\"" + campo + "\"";
         int posicion = json.indexOf(patron);
         if (posicion < 0) return null;
         int dosPuntos = json.indexOf(':', posicion + patron.length());
         if (dosPuntos < 0) return null;
-        int inicio = json.indexOf('"', dosPuntos + 1);
-        if (inicio < 0) return null;
-        int fin = inicio + 1;
-        while (fin < json.length()) {
-            char c = json.charAt(fin);
-            if (c == '\\') {
-                fin += 2;
-                continue;
+        int inicio = dosPuntos + 1;
+        while (inicio < json.length() && Character.isWhitespace(json.charAt(inicio))) inicio++;
+        if (inicio >= json.length()) return null;
+        if (json.charAt(inicio) == '"') {
+            int fin = inicio + 1;
+            while (fin < json.length()) {
+                char c = json.charAt(fin);
+                if (c == '\\') {
+                    fin += 2;
+                    continue;
+                }
+                if (c == '"') break;
+                fin++;
             }
-            if (c == '"') break;
-            fin++;
+            return json.substring(inicio + 1, Math.min(fin, json.length()));
         }
-        return json.substring(inicio + 1, Math.min(fin, json.length()));
+        int fin = inicio;
+        while (fin < json.length() && ",}] \r\n\t".indexOf(json.charAt(fin)) < 0) fin++;
+        String valor = json.substring(inicio, fin).trim();
+        return valor.isEmpty() || "null".equals(valor) ? null : valor;
+    }
+
+    /** Extrae un campo de texto de un JSON plano sin traer una libreria extra. */
+    private String extraerCampo(String json, String campo) {
+        return extraerValor(json, campo);
     }
 
     private Long extraerNumero(String json, String campo) {

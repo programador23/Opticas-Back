@@ -20,7 +20,7 @@ class ServicioFoliosTest {
     private final ServicioCertificados certificados = mock(ServicioCertificados.class);
     private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
     private final ConfiguracionSimpleApi configuracion = new ConfiguracionSimpleApi(
-            "clave", "https://ventas.simpleapi.cl", "https://servicios.simpleapi.cl",
+            "clave", "https://api.simpleapi.cl", "https://servicios.simpleapi.cl",
             "CERTIFICACION");
     private final cl.opticas.api.opticas.OpticaRepositorio opticas =
             mock(cl.opticas.api.opticas.OpticaRepositorio.class);
