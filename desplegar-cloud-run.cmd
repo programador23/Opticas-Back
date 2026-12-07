@@ -49,6 +49,8 @@ echo.
 REM El delimitador ^@^ evita que las comas de CORS_ORIGINS se interpreten
 REM como separador de variables.
 REM MP_USAR_SANDBOX debe quedar en false con credenciales y vendedor reales.
+REM CORS_ORIGINS incluye el dominio propio y el de Firebase Hosting: el
+REM navegador envia el origen que ve el usuario, no el que resuelve el DNS.
 call gcloud run deploy %SERVICIO% ^
   --source . ^
   --project %PROYECTO% ^
@@ -56,7 +58,7 @@ call gcloud run deploy %SERVICIO% ^
   --platform managed ^
   --allow-unauthenticated ^
   --add-cloudsql-instances %INSTANCIA% ^
-  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://%PROYECTO%.web.app,http://localhost:5173@MP_ACCESS_TOKEN=%MP_ACCESS_TOKEN%@MP_WEBHOOK_SECRET=%MP_WEBHOOK_SECRET%@MP_URL_FRONTEND=https://%PROYECTO%.web.app@MP_URL_BACKEND=%MP_URL_BACKEND%@MP_USAR_SANDBOX=false@GOOGLE_CLIENT_ID=%GOOGLE_CLIENT_ID%@FLYWAY_BASELINE_ON_MIGRATE=false@SERVER_ERROR_INCLUDE_MESSAGE=never" ^
+  --set-env-vars "^@^DB_URL=%DB_URL%@DB_USER=opticas@DB_PASSWORD=%DB_PASSWORD%@JWT_SECRET=%JWT_SECRET%@CORS_ORIGINS=https://enfocaoptica.cl,https://www.enfocaoptica.cl,https://%PROYECTO%.web.app,http://localhost:5173@MP_ACCESS_TOKEN=%MP_ACCESS_TOKEN%@MP_WEBHOOK_SECRET=%MP_WEBHOOK_SECRET%@MP_URL_FRONTEND=https://enfocaoptica.cl@MP_URL_BACKEND=%MP_URL_BACKEND%@MP_USAR_SANDBOX=false@GOOGLE_CLIENT_ID=%GOOGLE_CLIENT_ID%@FLYWAY_BASELINE_ON_MIGRATE=false@SERVER_ERROR_INCLUDE_MESSAGE=never" ^
   --memory 1Gi ^
   --cpu 1 ^
   --timeout 300 ^
