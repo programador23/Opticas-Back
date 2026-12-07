@@ -17,7 +17,12 @@ import static org.mockito.Mockito.when;
 class ServicioFoliosTest {
 
     private final FolioCafRepositorio repositorio = mock(FolioCafRepositorio.class);
-    private final ServicioFolios servicio = new ServicioFolios(repositorio);
+    private final ServicioCertificados certificados = mock(ServicioCertificados.class);
+    private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
+    private final ConfiguracionSimpleApi configuracion = new ConfiguracionSimpleApi(
+            "clave", "https://api.simpleapi.cl", "CERTIFICACION");
+    private final ServicioFolios servicio = new ServicioFolios(
+            repositorio, certificados, clienteApi, configuracion);
 
     private FolioCaf rango(long desde, long hasta, long actual) {
         FolioCaf folio = new FolioCaf();
@@ -95,5 +100,34 @@ class ServicioFoliosTest {
         assertThat(folio.getFolioActual()).isEqualTo(100);
         assertThat(folio.disponibles()).isEqualTo(101);
         assertThat(folio.isActivo()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Descargar un CAF nuevo lo deja listo para usar")
+    void descargaCafDelSii() {
+        when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+        when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1, 2, 3});
+        when(certificados.claveDescifrada(10L)).thenReturn("clave");
+        when(clienteApi.descargarCaf(39, new byte[]{1, 2, 3}, "clave"))
+                .thenReturn(new ClienteSimpleApi.CafDescargado(1, 500, "<CAF/>"));
+        when(repositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        FolioCaf folio = servicio.descargarDelSii(10L, 39);
+
+        assertThat(folio.getFolioDesde()).isEqualTo(1);
+        assertThat(folio.getFolioHasta()).isEqualTo(500);
+        assertThat(folio.getAmbiente()).isEqualTo("CERTIFICACION");
+    }
+
+    @Test
+    @DisplayName("No se descarga un CAF nuevo si todavia quedan folios")
+    void noDescargaSiQuedanFolios() {
+        when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(rango(1, 500, 10)));
+
+        assertThatThrownBy(() -> servicio.descargarDelSii(10L, 39))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("Todavia quedan folios");
     }
 }

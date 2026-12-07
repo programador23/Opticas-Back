@@ -35,15 +35,18 @@ public class ControladorDte {
 
     private final ServicioTributario servicioTributario;
     private final ServicioCertificados servicioCertificados;
+    private final ServicioFolios servicioFolios;
     private final ServicioDte servicioDte;
     private final ContextoOptica contextoOptica;
 
     public ControladorDte(ServicioTributario servicioTributario,
                           ServicioCertificados servicioCertificados,
+                          ServicioFolios servicioFolios,
                           ServicioDte servicioDte,
                           ContextoOptica contextoOptica) {
         this.servicioTributario = servicioTributario;
         this.servicioCertificados = servicioCertificados;
+        this.servicioFolios = servicioFolios;
         this.servicioDte = servicioDte;
         this.contextoOptica = contextoOptica;
     }
@@ -74,6 +77,18 @@ public class ControladorDte {
         contextoOptica.exigirAdmin();
         Long opticaId = contextoOptica.opticaId();
         servicioCertificados.eliminar(opticaId);
+        return servicioTributario.estado(opticaId);
+    }
+
+    /**
+     * Descarga un CAF nuevo desde el SII. Requiere el certificado cargado:
+     * el SII autentica al emisor con el, no con la API key.
+     */
+    @PostMapping("/mi-optica/folios")
+    public EstadoTributarioDto descargarFolios() {
+        contextoOptica.exigirAdmin();
+        Long opticaId = contextoOptica.opticaId();
+        servicioFolios.descargarDelSii(opticaId, DocumentoTributario.BOLETA_ELECTRONICA);
         return servicioTributario.estado(opticaId);
     }
 

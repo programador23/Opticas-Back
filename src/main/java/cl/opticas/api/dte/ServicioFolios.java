@@ -20,9 +20,18 @@ public class ServicioFolios {
     static final long UMBRAL_AVISO = 50;
 
     private final FolioCafRepositorio repositorio;
+    private final ServicioCertificados servicioCertificados;
+    private final ClienteSimpleApi clienteSimpleApi;
+    private final ConfiguracionSimpleApi simpleApi;
 
-    public ServicioFolios(FolioCafRepositorio repositorio) {
+    public ServicioFolios(FolioCafRepositorio repositorio,
+                          ServicioCertificados servicioCertificados,
+                          ClienteSimpleApi clienteSimpleApi,
+                          ConfiguracionSimpleApi simpleApi) {
         this.repositorio = repositorio;
+        this.servicioCertificados = servicioCertificados;
+        this.clienteSimpleApi = clienteSimpleApi;
+        this.simpleApi = simpleApi;
     }
 
     /**
@@ -76,5 +85,26 @@ public class ServicioFolios {
         rango.setAmbiente(ambiente);
         rango.setActivo(true);
         return repositorio.save(rango);
+    }
+
+    /**
+     * Descarga un CAF nuevo desde el SII y lo deja listo para usar.
+     *
+     * <p>El SII entrega un rango por vez: si ya hay folios disponibles se
+     * rechaza, para no acumular rangos que despues se solapan.
+     */
+    @Transactional
+    public FolioCaf descargarDelSii(Long opticaId, Integer tipoDte) {
+        if (disponibles(opticaId, tipoDte) > 0) {
+            throw ApiException.conflicto(
+                    "Todavia quedan folios disponibles. Use el rango actual antes de descargar otro.");
+        }
+        byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
+        String clave = servicioCertificados.claveDescifrada(opticaId);
+        ClienteSimpleApi.CafDescargado caf = clienteSimpleApi
+                .descargarCaf(tipoDte, certificado, clave);
+        return registrar(opticaId, tipoDte, caf.folioDesde(), caf.folioHasta(),
+                caf.xml().getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                simpleApi.ambiente());
     }
 }

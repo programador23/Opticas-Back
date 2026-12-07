@@ -11,6 +11,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Base64;
 
 /**
  * Cliente HTTP de SimpleAPI-DTE.
@@ -88,13 +89,21 @@ public class ClienteSimpleApi {
     /**
      * Descarga el CAF (rango de folios) desde el SII.
      *
+     * <p>El SII exige autenticarse con el certificado del emisor para entregar
+     * folios: la API key identifica a la plataforma, el certificado identifica
+     * a la optica.
+     *
      * @return el XML del CAF y el rango autorizado.
      */
-    public CafDescargado descargarCaf(Integer tipoDte) {
+    public CafDescargado descargarCaf(Integer tipoDte, byte[] certificadoPfx, String clavePfx) {
         exigirConfigurado();
-        String cuerpo = "{\"tipoDte\":" + tipoDte + "}";
+        String cuerpo = "{\"tipoDte\":" + tipoDte
+                + ",\"certificado\":\"" + Base64.getEncoder().encodeToString(certificadoPfx) + "\""
+                + ",\"claveCertificado\":\"" + escaparJson(clavePfx) + "\"}";
         Respuesta respuesta = post("/folios/descargar", cuerpo);
         if (respuesta.estado() >= 400) {
+            registro.warn("SimpleAPI rechazo la descarga de CAF: {} {}", respuesta.estado(),
+                    respuesta.cuerpo());
             throw ApiException.conflicto(
                     "No fue posible descargar el CAF. Verifique el certificado y el SII.");
         }
