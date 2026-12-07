@@ -111,6 +111,14 @@ public class ControladorDte {
         return servicioDte.deOrden(contextoOptica.opticaId(), ordenId);
     }
 
+    @GetMapping("/documentos")
+    public ServicioDte.PaginaDocumentos listar(
+            @RequestParam(defaultValue = "0") int pagina,
+            @RequestParam(defaultValue = "20") int tamano) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.listar(contextoOptica.opticaId(), pagina, tamano);
+    }
+
     @GetMapping("/documentos/{id}")
     public DocumentoDto obtener(@PathVariable Long id) {
         contextoOptica.exigirMostrador();

@@ -11,6 +11,10 @@ import cl.opticas.api.ordenes.Orden;
 import cl.opticas.api.ordenes.OrdenRepositorio;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -399,6 +403,40 @@ public class ServicioDte {
                 .filter(d -> d.getOpticaId().equals(opticaId))
                 .map(d -> DocumentoDto.de(d, null))
                 .toList();
+    }
+
+    /**
+     * Listado paginado de documentos de la optica, del mas reciente al mas
+     * antiguo. Es la vista de "Boletas" del menu de operacion.
+     */
+    @Transactional(readOnly = true)
+    public PaginaDocumentos listar(Long opticaId, int pagina, int tamano) {
+        int tam = Math.min(Math.max(tamano, 1), 100);
+        Pageable paginacion = PageRequest.of(Math.max(pagina, 0), tam,
+                Sort.by(Sort.Direction.DESC, "emitidoEn"));
+        Page<DocumentoTributario> resultado = documentoRepositorio
+                .findByOpticaIdOrderByEmitidoEnDesc(opticaId, paginacion);
+
+        List<DocumentoDto> contenido = resultado.getContent().stream()
+                .map(d -> DocumentoDto.de(d, numeroOrdenDe(d)))
+                .toList();
+        return new PaginaDocumentos(contenido, resultado.getNumber(),
+                resultado.getTotalPages(), resultado.getTotalElements());
+    }
+
+    private Long numeroOrdenDe(DocumentoTributario documento) {
+        if (documento.getOrdenId() == null) return null;
+        return ordenRepositorio.findById(documento.getOrdenId())
+                .map(Orden::getNumeroOrden).orElse(null);
+    }
+
+    /** Pagina de documentos con los totales que necesita el paginador. */
+    public record PaginaDocumentos(
+            List<DocumentoDto> contenido,
+            int pagina,
+            int totalPaginas,
+            long total
+    ) {
     }
 
     @Transactional(readOnly = true)
