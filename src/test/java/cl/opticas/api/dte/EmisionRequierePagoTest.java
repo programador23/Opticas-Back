@@ -62,7 +62,7 @@ class EmisionRequierePagoTest {
         orden.setEstado(EstadoOrden.LISTO_PARA_ENTREGA);
         orden.setTotalClp(100000);
 
-        when(ordenes.findByIdAndOpticaId(5L, 10L)).thenReturn(Optional.of(orden));
+        when(ordenes.bloquearPorIdYOptica(5L, 10L)).thenReturn(Optional.of(orden));
         when(documentos.findFirstByOrdenIdAndEstadoNotOrderByIdDesc(anyLong(), anyString()))
                 .thenReturn(Optional.empty());
 
@@ -113,6 +113,20 @@ class EmisionRequierePagoTest {
         assertThatThrownBy(() -> servicio.emitir(10L, 5L))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("saldo pendiente");
+    }
+
+    @Test
+    @DisplayName("La orden se bloquea antes de validar, para evitar doble emision")
+    void bloqueaLaOrdenAntesDeValidar() {
+        when(pagos.findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(5L))
+                .thenReturn(List.of(pago(100000)));
+
+        servicio.emitir(10L, 5L);
+
+        // El lock pesimista serializa dos clics simultaneos: sin el, ambos
+        // pasarian la validacion y consumirian dos folios ante el SII.
+        verify(ordenes).bloquearPorIdYOptica(5L, 10L);
+        verify(ordenes, never()).findByIdAndOpticaId(anyLong(), anyLong());
     }
 
     @Test

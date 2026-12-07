@@ -82,7 +82,9 @@ public class ServicioDte {
     public DocumentoDto emitir(Long opticaId, Long ordenId) {
         servicioTributario.exigirPuedeEmitir(opticaId);
 
-        Orden orden = ordenRepositorio.findByIdAndOpticaId(ordenId, opticaId)
+        // Bloqueo pesimista: dos clics simultaneos no pueden pasar los dos la
+        // validacion de "ya tiene boleta" y consumir dos folios ante el SII.
+        Orden orden = ordenRepositorio.bloquearPorIdYOptica(ordenId, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
 
         if (orden.getEstado() == EstadoOrden.COTIZACION) {
