@@ -3,6 +3,7 @@ package cl.opticas.api.dte;
 import cl.opticas.api.auth.ContextoOptica;
 import cl.opticas.api.dte.dto.DocumentoDto;
 import cl.opticas.api.dte.dto.EstadoTributarioDto;
+import cl.opticas.api.dte.dto.SolicitudAnulacion;
 import cl.opticas.api.dte.dto.SolicitudDatosTributarios;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -118,6 +119,17 @@ public class ControladorDte {
     public DocumentoDto actualizarEstado(@PathVariable Long id) {
         contextoOptica.exigirMostrador();
         return servicioDte.actualizarEstado(contextoOptica.opticaId(), id);
+    }
+
+    /**
+     * Anula una boleta emitiendo una nota de credito. Es un acto
+     * administrativo: el vendedor emite, el dueno anula.
+     */
+    @PostMapping("/documentos/{id}/anular")
+    public DocumentoDto anular(@PathVariable Long id,
+                               @Valid @RequestBody SolicitudAnulacion solicitud) {
+        contextoOptica.exigirAdmin();
+        return servicioDte.anular(contextoOptica.opticaId(), id, solicitud.motivo());
     }
 
     @GetMapping("/documentos/{id}/pdf")

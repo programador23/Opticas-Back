@@ -21,6 +21,9 @@ public class DocumentoTributario {
     /** Boleta electronica. Es el unico tipo que emite la plataforma. */
     public static final int BOLETA_ELECTRONICA = 39;
 
+    /** Nota de credito electronica: anula total o parcialmente una boleta. */
+    public static final int NOTA_CREDITO = 61;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -57,6 +60,18 @@ public class DocumentoTributario {
 
     @Column(name = "receptor_nombre", nullable = false, length = 150)
     private String receptorNombre;
+
+    /** Tipo del documento que esta nota de credito anula. Nulo en una boleta. */
+    @Column(name = "referencia_tipo_dte")
+    private Integer referenciaTipoDte;
+
+    /** Folio del documento anulado. Nulo en una boleta. */
+    @Column(name = "referencia_folio")
+    private Long referenciaFolio;
+
+    /** Motivo declarado al SII. Obligatorio en una nota de credito. */
+    @Column(name = "motivo_anulacion", length = 200)
+    private String motivoAnulacion;
 
     @Column(name = "xml_dte")
     private byte[] xmlDte;
@@ -167,6 +182,30 @@ public class DocumentoTributario {
 
     public void setReceptorNombre(String receptorNombre) {
         this.receptorNombre = receptorNombre;
+    }
+
+    public Integer getReferenciaTipoDte() {
+        return referenciaTipoDte;
+    }
+
+    public void setReferenciaTipoDte(Integer referenciaTipoDte) {
+        this.referenciaTipoDte = referenciaTipoDte;
+    }
+
+    public Long getReferenciaFolio() {
+        return referenciaFolio;
+    }
+
+    public void setReferenciaFolio(Long referenciaFolio) {
+        this.referenciaFolio = referenciaFolio;
+    }
+
+    public String getMotivoAnulacion() {
+        return motivoAnulacion;
+    }
+
+    public void setMotivoAnulacion(String motivoAnulacion) {
+        this.motivoAnulacion = motivoAnulacion;
     }
 
     public byte[] getXmlDte() {

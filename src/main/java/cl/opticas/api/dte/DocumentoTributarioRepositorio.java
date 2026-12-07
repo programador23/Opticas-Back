@@ -20,4 +20,8 @@ public interface DocumentoTributarioRepositorio extends JpaRepository<DocumentoT
     Page<DocumentoTributario> findByOpticaIdOrderByEmitidoEnDesc(Long opticaId, Pageable pageable);
 
     boolean existsByOpticaIdAndTipoDteAndFolio(Long opticaId, Integer tipoDte, Long folio);
+
+    /** Nota de credito vigente que anula un documento. */
+    Optional<DocumentoTributario> findFirstByOpticaIdAndReferenciaTipoDteAndReferenciaFolioAndEstadoNot(
+            Long opticaId, Integer referenciaTipoDte, Long referenciaFolio, String estado);
 }

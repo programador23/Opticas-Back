@@ -18,6 +18,9 @@ public record DocumentoDto(
         long totalClp,
         String receptorRut,
         String receptorNombre,
+        Integer referenciaTipoDte,
+        Long referenciaFolio,
+        String motivoAnulacion,
         boolean tienePdf,
         String respuestaSii,
         LocalDateTime emitidoEn
@@ -37,6 +40,9 @@ public record DocumentoDto(
                 d.getTotalClp(),
                 d.getReceptorRut(),
                 d.getReceptorNombre(),
+                d.getReferenciaTipoDte(),
+                d.getReferenciaFolio(),
+                d.getMotivoAnulacion(),
                 d.getPdfDte() != null && d.getPdfDte().length > 0,
                 d.getRespuestaSii(),
                 d.getEmitidoEn()

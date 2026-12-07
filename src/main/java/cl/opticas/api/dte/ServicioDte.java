@@ -195,6 +195,147 @@ public class ServicioDte {
         return xml.toString();
     }
 
+    /**
+     * Anula una boleta emitiendo una nota de credito (DTE tipo 61).
+     *
+     * <p>La boleta original no se modifica: el SII exige que el documento
+     * anulado siga existiendo y que la anulacion quede como un documento
+     * nuevo que lo referencia. La boleta pasa a ANULADO para que no se pueda
+     * volver a anular.
+     */
+    @Transactional
+    public DocumentoDto anular(Long opticaId, Long documentoId, String motivo) {
+        if (motivo == null || motivo.isBlank()) {
+            throw ApiException.solicitudInvalida("Debe registrar el motivo de la anulacion");
+        }
+        if (motivo.length() > 200) {
+            throw ApiException.solicitudInvalida("El motivo no puede superar los 200 caracteres");
+        }
+        servicioTributario.exigirPuedeEmitir(opticaId);
+
+        DocumentoTributario original = documentoRepositorio
+                .findByIdAndOpticaId(documentoId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
+
+        if (original.getTipoDte() != DocumentoTributario.BOLETA_ELECTRONICA) {
+            throw ApiException.conflicto("Solo se pueden anular boletas electronicas");
+        }
+        if ("ANULADO".equals(original.getEstado())) {
+            throw ApiException.conflicto("La boleta ya fue anulada");
+        }
+        if (!"ACEPTADO".equals(original.getEstado())) {
+            throw ApiException.conflicto(
+                    "Solo se puede anular una boleta aceptada por el SII. Estado actual: "
+                            + original.getEstado());
+        }
+        documentoRepositorio
+                .findFirstByOpticaIdAndReferenciaTipoDteAndReferenciaFolioAndEstadoNot(
+                        opticaId, original.getTipoDte(), original.getFolio(), "RECHAZADO")
+                .ifPresent(nota -> {
+                    throw ApiException.conflicto(
+                            "La boleta ya tiene una nota de credito folio " + nota.getFolio());
+                });
+
+        DatosTributarios datos = servicioTributario.datosObligatorios(opticaId);
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+
+        long folio = servicioFolios.reservarSiguiente(
+                opticaId, DocumentoTributario.NOTA_CREDITO);
+
+        DocumentoTributario nota = new DocumentoTributario();
+        nota.setOpticaId(opticaId);
+        nota.setOrdenId(original.getOrdenId());
+        nota.setTipoDte(DocumentoTributario.NOTA_CREDITO);
+        nota.setFolio(folio);
+        nota.setEstado("PENDIENTE");
+        nota.setNetoClp(original.getNetoClp());
+        nota.setIvaClp(original.getIvaClp());
+        nota.setTotalClp(original.getTotalClp());
+        nota.setReceptorRut(original.getReceptorRut());
+        nota.setReceptorNombre(original.getReceptorNombre());
+        nota.setReferenciaTipoDte(original.getTipoDte());
+        nota.setReferenciaFolio(original.getFolio());
+        nota.setMotivoAnulacion(motivo.trim());
+        nota.setEmitidoEn(LocalDateTime.now());
+        nota.setActualizadoEn(LocalDateTime.now());
+
+        String xml = construirXmlNotaCredito(optica, datos, nota, original);
+        nota.setXmlDte(xml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        String trackId = clienteSimpleApi.enviarDte(xml);
+        nota.setTrackId(trackId);
+        nota.setEstado("ENVIADO");
+
+        original.setEstado("ANULADO");
+        original.setActualizadoEn(LocalDateTime.now());
+        documentoRepositorio.save(original);
+
+        DocumentoTributario guardada = documentoRepositorio.save(nota);
+        return DocumentoDto.de(guardada, null);
+    }
+
+    /**
+     * XML de la nota de credito. Referencia el documento original en
+     * {@code <Referencia>}, que es lo que el SII usa para vincular ambos.
+     */
+    private String construirXmlNotaCredito(Optica optica, DatosTributarios datos,
+                                           DocumentoTributario nota,
+                                           DocumentoTributario original) {
+        StringBuilder xml = new StringBuilder();
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>");
+        xml.append("<DTE version=\"1.0\">");
+        xml.append("<Documento ID=\"F").append(nota.getFolio()).append("T")
+                .append(nota.getTipoDte()).append("\">");
+        xml.append("<Encabezado>");
+        xml.append("<IdDoc>");
+        xml.append("<TipoDTE>").append(nota.getTipoDte()).append("</TipoDTE>");
+        xml.append("<Folio>").append(nota.getFolio()).append("</Folio>");
+        xml.append("<FchEmis>").append(nota.getEmitidoEn().toLocalDate()).append("</FchEmis>");
+        xml.append("</IdDoc>");
+        xml.append("<Emisor>");
+        xml.append("<RUTEmisor>").append(escapar(optica.getRutEmpresa())).append("</RUTEmisor>");
+        xml.append("<RznSocEmisor>").append(escapar(datos.getRazonSocial())).append("</RznSocEmisor>");
+        xml.append("<GiroEmisor>").append(escapar(datos.getGiroSii())).append("</GiroEmisor>");
+        xml.append("<Acteco>").append(datos.getActeco()).append("</Acteco>");
+        xml.append("<CdgSIISucur>").append(datos.getCodigoSucursal()).append("</CdgSIISucur>");
+        xml.append("<DirOrigen>").append(escapar(datos.getDireccion())).append("</DirOrigen>");
+        xml.append("<CmnaOrigen>").append(escapar(datos.getComuna())).append("</CmnaOrigen>");
+        xml.append("</Emisor>");
+        xml.append("<Receptor>");
+        xml.append("<RUTRecep>").append(escapar(nota.getReceptorRut())).append("</RUTRecep>");
+        xml.append("<RznSocRecep>").append(escapar(nota.getReceptorNombre()))
+                .append("</RznSocRecep>");
+        xml.append("</Receptor>");
+        xml.append("<Totales>");
+        xml.append("<MntNeto>").append(nota.getNetoClp()).append("</MntNeto>");
+        xml.append("<TasaIVA>19</TasaIVA>");
+        xml.append("<IVA>").append(nota.getIvaClp()).append("</IVA>");
+        xml.append("<MntTotal>").append(nota.getTotalClp()).append("</MntTotal>");
+        xml.append("</Totales>");
+        xml.append("</Encabezado>");
+        xml.append("<Detalle>");
+        xml.append("<NroLinDet>1</NroLinDet>");
+        xml.append("<NmbItem>").append(escapar("Anulacion boleta folio "
+                + original.getFolio())).append("</NmbItem>");
+        xml.append("<QtyItem>1</QtyItem>");
+        xml.append("<PrcItem>").append(nota.getTotalClp()).append("</PrcItem>");
+        xml.append("<MontoItem>").append(nota.getTotalClp()).append("</MontoItem>");
+        xml.append("</Detalle>");
+        xml.append("<Referencia>");
+        xml.append("<NroLinRef>1</NroLinRef>");
+        xml.append("<TpoDocRef>").append(original.getTipoDte()).append("</TpoDocRef>");
+        xml.append("<FolioRef>").append(original.getFolio()).append("</FolioRef>");
+        xml.append("<FchRef>").append(original.getEmitidoEn().toLocalDate()).append("</FchRef>");
+        // Codigo 1 = anula el documento completo.
+        xml.append("<CodRef>1</CodRef>");
+        xml.append("<RazonRef>").append(escapar(nota.getMotivoAnulacion())).append("</RazonRef>");
+        xml.append("</Referencia>");
+        xml.append("</Documento>");
+        xml.append("</DTE>");
+        return xml.toString();
+    }
+
     private String escapar(String valor) {
         if (valor == null) return "";
         return valor.replace("&", "&amp;")
