@@ -25,7 +25,9 @@ class ServicioTributarioTest {
 
     private ServicioTributario servicio(boolean apiConfigurada) {
         ConfiguracionSimpleApi api = new ConfiguracionSimpleApi(
-                apiConfigurada ? "clave" : "", "https://api.simpleapi.cl", "CERTIFICACION");
+                apiConfigurada ? "clave" : "",
+                "https://ventas.simpleapi.cl", "https://servicios.simpleapi.cl",
+                "CERTIFICACION");
         return new ServicioTributario(datosRepositorio, certificadoRepositorio,
                 folioRepositorio, certificados, api);
     }

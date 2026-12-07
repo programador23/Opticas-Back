@@ -20,7 +20,8 @@ class ServicioFoliosTest {
     private final ServicioCertificados certificados = mock(ServicioCertificados.class);
     private final ClienteSimpleApi clienteApi = mock(ClienteSimpleApi.class);
     private final ConfiguracionSimpleApi configuracion = new ConfiguracionSimpleApi(
-            "clave", "https://api.simpleapi.cl", "CERTIFICACION");
+            "clave", "https://ventas.simpleapi.cl", "https://servicios.simpleapi.cl",
+            "CERTIFICACION");
     private final cl.opticas.api.opticas.OpticaRepositorio opticas =
             mock(cl.opticas.api.opticas.OpticaRepositorio.class);
     private final ServicioFolios servicio = new ServicioFolios(
@@ -114,11 +115,11 @@ class ServicioFoliosTest {
                 .thenReturn(List.of());
         when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1, 2, 3});
         when(certificados.claveDescifrada(10L)).thenReturn("clave");
-        when(clienteApi.descargarCaf(39, new byte[]{1, 2, 3}, "clave", "76543210-3"))
+        when(clienteApi.descargarCaf(39, 100, new byte[]{1, 2, 3}, "clave", "76543210-3"))
                 .thenReturn(new ClienteSimpleApi.CafDescargado(1, 500, "<CAF/>"));
         when(repositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        FolioCaf folio = servicio.descargarDelSii(10L, 39);
+        FolioCaf folio = servicio.descargarDelSii(10L, 39, 100);
 
         assertThat(folio.getFolioDesde()).isEqualTo(1);
         assertThat(folio.getFolioHasta()).isEqualTo(500);
@@ -131,7 +132,7 @@ class ServicioFoliosTest {
         when(repositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
                 .thenReturn(List.of(rango(1, 500, 10)));
 
-        assertThatThrownBy(() -> servicio.descargarDelSii(10L, 39))
+        assertThatThrownBy(() -> servicio.descargarDelSii(10L, 39, 100))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("Todavia quedan folios");
     }

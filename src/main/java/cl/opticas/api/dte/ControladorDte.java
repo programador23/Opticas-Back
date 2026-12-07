@@ -86,10 +86,12 @@ public class ControladorDte {
      * el SII autentica al emisor con el, no con la API key.
      */
     @PostMapping("/mi-optica/folios")
-    public EstadoTributarioDto descargarFolios() {
+    public EstadoTributarioDto descargarFolios(
+            @RequestParam(defaultValue = "100") int cantidad) {
         contextoOptica.exigirAdmin();
         Long opticaId = contextoOptica.opticaId();
-        servicioFolios.descargarDelSii(opticaId, DocumentoTributario.BOLETA_ELECTRONICA);
+        servicioFolios.descargarDelSii(opticaId, DocumentoTributario.BOLETA_ELECTRONICA,
+                cantidad);
         return servicioTributario.estado(opticaId);
     }
 

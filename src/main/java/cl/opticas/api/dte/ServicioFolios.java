@@ -116,7 +116,7 @@ public class ServicioFolios {
      * rechaza, para no acumular rangos que despues se solapan.
      */
     @Transactional
-    public FolioCaf descargarDelSii(Long opticaId, Integer tipoDte) {
+    public FolioCaf descargarDelSii(Long opticaId, Integer tipoDte, int cantidad) {
         if (disponibles(opticaId, tipoDte) > 0) {
             throw ApiException.conflicto(
                     "Todavia quedan folios disponibles. Use el rango actual antes de descargar otro.");
@@ -124,7 +124,7 @@ public class ServicioFolios {
         byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
         String clave = servicioCertificados.claveDescifrada(opticaId);
         ClienteSimpleApi.CafDescargado caf = clienteSimpleApi
-                .descargarCaf(tipoDte, certificado, clave, rutEmpresa(opticaId));
+                .descargarCaf(tipoDte, cantidad, certificado, clave, rutEmpresa(opticaId));
         return registrar(opticaId, tipoDte, caf.folioDesde(), caf.folioHasta(),
                 caf.xml().getBytes(java.nio.charset.StandardCharsets.UTF_8),
                 simpleApi.ambiente());

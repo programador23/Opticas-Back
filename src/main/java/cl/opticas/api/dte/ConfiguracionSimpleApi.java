@@ -14,15 +14,21 @@ import org.springframework.stereotype.Component;
 public class ConfiguracionSimpleApi {
 
     private final String apiKey;
-    private final String urlBase;
+    private final String urlVentas;
+    private final String urlServicios;
     private final String ambiente;
 
     public ConfiguracionSimpleApi(
             @Value("${app.simpleapi.api-key:}") String apiKey,
-            @Value("${app.simpleapi.url-base:https://api.simpleapi.cl}") String urlBase,
+            @Value("${app.simpleapi.url-ventas:https://ventas.simpleapi.cl}") String urlVentas,
+            @Value("${app.simpleapi.url-servicios:https://servicios.simpleapi.cl}")
+            String urlServicios,
             @Value("${app.simpleapi.ambiente:CERTIFICACION}") String ambiente) {
         this.apiKey = apiKey == null ? "" : apiKey.trim();
-        this.urlBase = urlBase == null ? "https://api.simpleapi.cl" : urlBase.trim();
+        this.urlVentas = urlVentas == null || urlVentas.isBlank()
+                ? "https://ventas.simpleapi.cl" : urlVentas.trim();
+        this.urlServicios = urlServicios == null || urlServicios.isBlank()
+                ? "https://servicios.simpleapi.cl" : urlServicios.trim();
         this.ambiente = ambiente == null ? "CERTIFICACION" : ambiente.trim().toUpperCase();
     }
 
@@ -34,8 +40,14 @@ public class ConfiguracionSimpleApi {
         return apiKey;
     }
 
-    public String urlBase() {
-        return urlBase;
+    /** Host de emision: DTE, envio, consulta e impresion. */
+    public String urlVentas() {
+        return urlVentas;
+    }
+
+    /** Host de utilidades: folios (CAF), RCV, BHE y mapas. */
+    public String urlServicios() {
+        return urlServicios;
     }
 
     public String ambiente() {

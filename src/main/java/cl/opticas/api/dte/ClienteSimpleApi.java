@@ -35,7 +35,13 @@ import java.util.UUID;
 public class ClienteSimpleApi {
 
     private static final Logger registro = LoggerFactory.getLogger(ClienteSimpleApi.class);
+
+    /**
+     * El SII demora entre 40 y 80 segundos en entregar un CAF, asi que la
+     * espera es mas larga que la de una emision normal.
+     */
     private static final Duration ESPERA = Duration.ofSeconds(60);
+    private static final Duration ESPERA_FOLIOS = Duration.ofSeconds(180);
 
     /** Ambiente del SII: 0 = certificacion, 1 = produccion. */
     private static final int AMBIENTE_CERTIFICACION = 0;
@@ -208,31 +214,59 @@ public class ClienteSimpleApi {
      * Descarga el CAF (rango de folios) desde el SII.
      *
      * <p>El SII autentica al emisor con su certificado, no con la API key.
+     * El endpoint vive en el host de servicios, no en el de ventas, y el tipo
+     * de documento va en la ruta. La respuesta es el XML del CAF tal cual, sin
+     * envolver en JSON.
+     *
+     * @param cantidad cuantos folios pedir; debe ser al menos 1
      */
-    public CafDescargado descargarCaf(int tipoDte, byte[] certificadoPfx, String clavePfx,
-                                      String rutEmisor) {
+    public CafDescargado descargarCaf(int tipoDte, int cantidad, byte[] certificadoPfx,
+                                      String clavePfx, String rutEmisor) {
         exigirConfigurado();
-        String json = "{\"Certificado\":{\"Password\":\"" + escaparJson(clavePfx) + "\","
-                + "\"Rut\":\"" + escaparJson(rutEmisor) + "\"},"
-                + "\"TipoDTE\":" + tipoDte + ","
+        if (cantidad < 1) {
+            throw ApiException.solicitudInvalida("Debe pedir al menos un folio");
+        }
+        String json = "{\"RutCertificado\":\"" + escaparJson(rutEmisor) + "\","
+                + "\"Password\":\"" + escaparJson(clavePfx) + "\","
+                + "\"RutEmpresa\":\"" + escaparJson(rutEmisor) + "\","
                 + "\"Ambiente\":" + ambiente() + "}";
         Multipart cuerpo = new Multipart()
                 .campo("input", json)
                 .archivo("files", "certificado.pfx", certificadoPfx);
-        Respuesta respuesta = post("/api/v1/folios/descargar", cuerpo);
+        String ruta = "/api/folios/get/" + tipoDte + "/" + cantidad;
+        Respuesta respuesta = post(configuracion.urlServicios(), ruta, cuerpo, ESPERA_FOLIOS);
         if (respuesta.estado() >= 400) {
             registro.warn("SimpleAPI rechazo la descarga de CAF: {} {}",
                     respuesta.estado(), respuesta.cuerpo());
             throw ApiException.conflicto(
                     "No fue posible descargar el CAF. Verifique el certificado y el SII.");
         }
-        Long desde = extraerNumero(respuesta.cuerpo(), "folioDesde");
-        Long hasta = extraerNumero(respuesta.cuerpo(), "folioHasta");
-        String xml = extraerCampo(respuesta.cuerpo(), "xml");
-        if (desde == null || hasta == null || xml == null) {
-            throw ApiException.conflicto("SimpleAPI devolvio un CAF incompleto");
+        String xml = respuesta.cuerpo();
+        if (xml == null || !xml.contains("<CAF")) {
+            throw ApiException.conflicto("SimpleAPI no devolvio un CAF valido");
+        }
+        Long desde = extraerRango(xml, "D");
+        Long hasta = extraerRango(xml, "H");
+        if (desde == null || hasta == null) {
+            throw ApiException.conflicto("El CAF recibido no trae un rango de folios");
         }
         return new CafDescargado(desde, hasta, xml);
+    }
+
+    /** Lee {@code <D>203</D>} o {@code <H>203</H>} del bloque {@code <RNG>} del CAF. */
+    private Long extraerRango(String xml, String etiqueta) {
+        String apertura = "<" + etiqueta + ">";
+        String cierre = "</" + etiqueta + ">";
+        int inicio = xml.indexOf(apertura);
+        if (inicio < 0) return null;
+        inicio += apertura.length();
+        int fin = xml.indexOf(cierre, inicio);
+        if (fin < 0) return null;
+        try {
+            return Long.parseLong(xml.substring(inicio, fin).trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private int ambiente() {
@@ -247,11 +281,19 @@ public class ClienteSimpleApi {
     }
 
     private Respuesta post(String ruta, Multipart cuerpo) {
-        HttpRequest peticion = peticionMultipart(ruta, cuerpo);
+        return post(configuracion.urlVentas(), ruta, cuerpo, ESPERA);
+    }
+
+    private Respuesta post(String host, String ruta, Multipart cuerpo, Duration espera) {
+        HttpRequest peticion = peticionMultipart(host, ruta, cuerpo, espera);
         try {
             HttpResponse<String> respuesta = http.send(peticion,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             return new Respuesta(respuesta.statusCode(), respuesta.body());
+        } catch (java.net.http.HttpTimeoutException ex) {
+            registro.warn("SimpleAPI no respondio en {}: {}", espera, ruta);
+            throw ApiException.conflicto(
+                    "El SII no respondio a tiempo. Reintente en unos minutos.");
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             throw ApiException.conflicto("La comunicacion con el SII fue interrumpida");
@@ -262,12 +304,13 @@ public class ClienteSimpleApi {
         }
     }
 
-    private HttpRequest peticionMultipart(String ruta, Multipart cuerpo) {
+    private HttpRequest peticionMultipart(String host, String ruta, Multipart cuerpo,
+                                          Duration espera) {
         String limite = "----Enfoca" + UUID.randomUUID().toString().replace("-", "");
         byte[] contenido = cuerpo.construir(limite);
         return HttpRequest.newBuilder()
-                .uri(URI.create(configuracion.urlBase() + ruta))
-                .timeout(ESPERA)
+                .uri(URI.create(host + ruta))
+                .timeout(espera)
                 .header("Authorization", configuracion.apiKey())
                 .header("Content-Type", "multipart/form-data; boundary=" + limite)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(contenido))
