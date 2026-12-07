@@ -75,6 +75,17 @@ app:
     # Client ID de Google Cloud Console (OAuth 2.0 > Web application).
     # Vacio = el boton de Google no aparece y el endpoint responde 400.
     client-id: ${GOOGLE_CLIENT_ID:}
+  dte:
+    # Clave AES-GCM para cifrar el certificado digital y su contrasena.
+    # Base64 de 16, 24 o 32 bytes. Genere una con: openssl rand -base64 32
+    # Vacia = no se pueden subir certificados.
+    clave-cifrado: ${CERT_ENCRYPTION_KEY:}
+  simpleapi:
+    # API key de SimpleAPI-DTE. Vacia = el modulo de boletas responde 503.
+    api-key: ${SIMPLEAPI_KEY:}
+    url-base: ${SIMPLEAPI_URL_BASE:https://api.simpleapi.cl}
+    # CERTIFICACION mientras se prueba; PRODUCCION para emitir de verdad.
+    ambiente: ${SIMPLEAPI_AMBIENTE:CERTIFICACION}
   mercadopago:
     # Sin access token la plataforma opera en modo simulado: el checkout se
     # resuelve localmente para poder probar el flujo sin credenciales.

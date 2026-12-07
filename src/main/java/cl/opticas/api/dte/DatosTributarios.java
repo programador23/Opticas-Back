@@ -1,0 +1,132 @@
+package cl.opticas.api.dte;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
+import java.time.LocalDateTime;
+
+/**
+ * Datos tributarios del emisor. Una fila por optica: es la optica la que
+ * emite la boleta con su RUT, no la plataforma.
+ */
+@Entity
+@Table(name = "datos_tributarios_optica")
+public class DatosTributarios {
+
+    @Id
+    @Column(name = "optica_id")
+    private Long opticaId;
+
+    @Column(name = "razon_social", nullable = false, length = 150)
+    private String razonSocial;
+
+    @Column(name = "giro_sii", nullable = false, length = 200)
+    private String giroSii;
+
+    @Column(nullable = false)
+    private Integer acteco;
+
+    @Column(name = "codigo_sucursal", nullable = false)
+    private Integer codigoSucursal = 1;
+
+    @Column(nullable = false, length = 250)
+    private String direccion;
+
+    @Column(nullable = false, length = 100)
+    private String comuna;
+
+    /**
+     * El SII exige certificar el set de boletas antes de emitir en produccion.
+     * Mientras sea falso, la optica puede operar pero no emitir boletas reales.
+     */
+    @Column(name = "boletas_certificadas", nullable = false)
+    private boolean boletasCertificadas;
+
+    @Column(name = "certificado_en")
+    private LocalDateTime certificadoEn;
+
+    @Column(name = "actualizada_en", nullable = false)
+    private LocalDateTime actualizadaEn = LocalDateTime.now();
+
+    public Long getOpticaId() {
+        return opticaId;
+    }
+
+    public void setOpticaId(Long opticaId) {
+        this.opticaId = opticaId;
+    }
+
+    public String getRazonSocial() {
+        return razonSocial;
+    }
+
+    public void setRazonSocial(String razonSocial) {
+        this.razonSocial = razonSocial;
+    }
+
+    public String getGiroSii() {
+        return giroSii;
+    }
+
+    public void setGiroSii(String giroSii) {
+        this.giroSii = giroSii;
+    }
+
+    public Integer getActeco() {
+        return acteco;
+    }
+
+    public void setActeco(Integer acteco) {
+        this.acteco = acteco;
+    }
+
+    public Integer getCodigoSucursal() {
+        return codigoSucursal;
+    }
+
+    public void setCodigoSucursal(Integer codigoSucursal) {
+        this.codigoSucursal = codigoSucursal;
+    }
+
+    public String getDireccion() {
+        return direccion;
+    }
+
+    public void setDireccion(String direccion) {
+        this.direccion = direccion;
+    }
+
+    public String getComuna() {
+        return comuna;
+    }
+
+    public void setComuna(String comuna) {
+        this.comuna = comuna;
+    }
+
+    public boolean isBoletasCertificadas() {
+        return boletasCertificadas;
+    }
+
+    public void setBoletasCertificadas(boolean boletasCertificadas) {
+        this.boletasCertificadas = boletasCertificadas;
+    }
+
+    public LocalDateTime getCertificadoEn() {
+        return certificadoEn;
+    }
+
+    public void setCertificadoEn(LocalDateTime certificadoEn) {
+        this.certificadoEn = certificadoEn;
+    }
+
+    public LocalDateTime getActualizadaEn() {
+        return actualizadaEn;
+    }
+
+    public void setActualizadaEn(LocalDateTime actualizadaEn) {
+        this.actualizadaEn = actualizadaEn;
+    }
+}

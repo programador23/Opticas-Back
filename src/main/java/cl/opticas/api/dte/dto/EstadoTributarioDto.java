@@ -1,0 +1,62 @@
+package cl.opticas.api.dte.dto;
+
+import cl.opticas.api.dte.CertificadoEmisor;
+import cl.opticas.api.dte.DatosTributarios;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+
+/**
+ * Estado tributario de la optica. Nunca incluye el certificado ni su clave:
+ * solo si existe y cuando vence.
+ */
+public record EstadoTributarioDto(
+        boolean configurado,
+        boolean puedeEmitir,
+        String motivo,
+        Datos datos,
+        Certificado certificado,
+        Folios folios
+) {
+
+    public record Datos(
+            String razonSocial,
+            String giroSii,
+            Integer acteco,
+            Integer codigoSucursal,
+            String direccion,
+            String comuna,
+            boolean boletasCertificadas,
+            LocalDateTime certificadoEn
+    ) {
+        public static Datos de(DatosTributarios d) {
+            if (d == null) return null;
+            return new Datos(d.getRazonSocial(), d.getGiroSii(), d.getActeco(),
+                    d.getCodigoSucursal(), d.getDireccion(), d.getComuna(),
+                    d.isBoletasCertificadas(), d.getCertificadoEn());
+        }
+    }
+
+    public record Certificado(
+            boolean cargado,
+            String nombreArchivo,
+            LocalDate venceEn,
+            LocalDateTime subidoEn
+    ) {
+        public static Certificado de(CertificadoEmisor c) {
+            if (c == null) return new Certificado(false, null, null, null);
+            return new Certificado(true, c.getNombreArchivo(), c.getVenceEn(), c.getSubidoEn());
+        }
+    }
+
+    public record Folios(
+            long disponibles,
+            Long folioDesde,
+            Long folioHasta,
+            Long folioActual
+    ) {
+        public static Folios vacio() {
+            return new Folios(0, null, null, null);
+        }
+    }
+}

@@ -1,0 +1,170 @@
+package cl.opticas.api.dte;
+
+import cl.opticas.api.dte.dto.EstadoTributarioDto;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class ServicioTributarioTest {
+
+    private final DatosTributariosRepositorio datosRepositorio =
+            mock(DatosTributariosRepositorio.class);
+    private final CertificadoEmisorRepositorio certificadoRepositorio =
+            mock(CertificadoEmisorRepositorio.class);
+    private final FolioCafRepositorio folioRepositorio = mock(FolioCafRepositorio.class);
+    private final ServicioCertificados certificados = mock(ServicioCertificados.class);
+
+    private ServicioTributario servicio(boolean apiConfigurada) {
+        ConfiguracionSimpleApi api = new ConfiguracionSimpleApi(
+                apiConfigurada ? "clave" : "", "https://api.simpleapi.cl", "CERTIFICACION");
+        return new ServicioTributario(datosRepositorio, certificadoRepositorio,
+                folioRepositorio, certificados, api);
+    }
+
+    private DatosTributarios datos() {
+        DatosTributarios d = new DatosTributarios();
+        d.setOpticaId(10L);
+        d.setRazonSocial("Optica Prueba SpA");
+        d.setGiroSii("Venta de lentes");
+        d.setActeco(477300);
+        d.setDireccion("Av. Siempre Viva 123");
+        d.setComuna("Santiago");
+        return d;
+    }
+
+    private CertificadoEmisor certificado(LocalDate vence) {
+        CertificadoEmisor c = new CertificadoEmisor();
+        c.setOpticaId(10L);
+        c.setNombreArchivo("certificado.pfx");
+        c.setVenceEn(vence);
+        return c;
+    }
+
+    private FolioCaf folios(long desde, long hasta, long actual) {
+        FolioCaf f = new FolioCaf();
+        f.setOpticaId(10L);
+        f.setTipoDte(39);
+        f.setFolioDesde(desde);
+        f.setFolioHasta(hasta);
+        f.setFolioActual(actual);
+        f.setActivo(true);
+        return f;
+    }
+
+    @Test
+    @DisplayName("Sin API key configurada no se puede emitir")
+    void sinApiKey() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(false).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("no esta habilitada");
+    }
+
+    @Test
+    @DisplayName("Sin datos tributarios no se puede emitir")
+    void sinDatos() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("datos tributarios");
+    }
+
+    @Test
+    @DisplayName("Sin certificado digital no se puede emitir")
+    void sinCertificado() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("certificado digital");
+    }
+
+    @Test
+    @DisplayName("Un certificado vencido bloquea la emision")
+    void certificadoVencido() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L))
+                .thenReturn(Optional.of(certificado(LocalDate.now().minusDays(1))));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("vencido");
+    }
+
+    @Test
+    @DisplayName("Sin folios disponibles no se puede emitir")
+    void sinFolios() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("folios");
+    }
+
+    @Test
+    @DisplayName("Con todo configurado la optica puede emitir")
+    void todoListo() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isTrue();
+        assertThat(estado.motivo()).isNull();
+        assertThat(estado.folios().disponibles()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("Guardar datos crea la fila cuando no existe")
+    void guardaDatosNuevos() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        var solicitud = new cl.opticas.api.dte.dto.SolicitudDatosTributarios(
+                "Optica Nueva SpA", "Venta de lentes", 477300, 1,
+                "Calle 1", "Providencia", true);
+
+        servicio(true).guardarDatos(10L, solicitud);
+
+        var capturado = org.mockito.ArgumentCaptor.forClass(DatosTributarios.class);
+        org.mockito.Mockito.verify(datosRepositorio).save(capturado.capture());
+        assertThat(capturado.getValue().getRazonSocial()).isEqualTo("Optica Nueva SpA");
+        assertThat(capturado.getValue().isBoletasCertificadas()).isTrue();
+        assertThat(capturado.getValue().getCertificadoEn()).isNotNull();
+    }
+}

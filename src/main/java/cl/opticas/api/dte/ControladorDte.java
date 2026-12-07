@@ -1,0 +1,119 @@
+package cl.opticas.api.dte;
+
+import cl.opticas.api.auth.ContextoOptica;
+import cl.opticas.api.dte.dto.DocumentoDto;
+import cl.opticas.api.dte.dto.EstadoTributarioDto;
+import cl.opticas.api.dte.dto.SolicitudDatosTributarios;
+import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/**
+ * Configuracion tributaria y emision de boletas.
+ *
+ * <p>La configuracion la administra el dueno de la optica; la emision la puede
+ * hacer tambien el vendedor, porque es parte del cobro en el meson.
+ */
+@RestController
+@RequestMapping("/api")
+public class ControladorDte {
+
+    private final ServicioTributario servicioTributario;
+    private final ServicioCertificados servicioCertificados;
+    private final ServicioDte servicioDte;
+    private final ContextoOptica contextoOptica;
+
+    public ControladorDte(ServicioTributario servicioTributario,
+                          ServicioCertificados servicioCertificados,
+                          ServicioDte servicioDte,
+                          ContextoOptica contextoOptica) {
+        this.servicioTributario = servicioTributario;
+        this.servicioCertificados = servicioCertificados;
+        this.servicioDte = servicioDte;
+        this.contextoOptica = contextoOptica;
+    }
+
+    @GetMapping("/mi-optica/tributario")
+    public EstadoTributarioDto estado() {
+        contextoOptica.exigirAdmin();
+        return servicioTributario.estado(contextoOptica.opticaId());
+    }
+
+    @PutMapping("/mi-optica/tributario")
+    public EstadoTributarioDto guardar(@Valid @RequestBody SolicitudDatosTributarios solicitud) {
+        contextoOptica.exigirAdmin();
+        return servicioTributario.guardarDatos(contextoOptica.opticaId(), solicitud);
+    }
+
+    @PostMapping("/mi-optica/certificado")
+    public EstadoTributarioDto subirCertificado(@RequestParam("archivo") MultipartFile archivo,
+                                                @RequestParam("clave") String clave) {
+        contextoOptica.exigirAdmin();
+        Long opticaId = contextoOptica.opticaId();
+        servicioCertificados.guardar(opticaId, archivo, clave);
+        return servicioTributario.estado(opticaId);
+    }
+
+    @DeleteMapping("/mi-optica/certificado")
+    public EstadoTributarioDto quitarCertificado() {
+        contextoOptica.exigirAdmin();
+        Long opticaId = contextoOptica.opticaId();
+        servicioCertificados.eliminar(opticaId);
+        return servicioTributario.estado(opticaId);
+    }
+
+    /**
+     * Emite la boleta de una orden. El vendedor puede hacerlo: es parte del
+     * cobro, no una tarea administrativa.
+     */
+    @PostMapping("/ordenes/{ordenId}/boleta")
+    public DocumentoDto emitir(@PathVariable Long ordenId) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.emitir(contextoOptica.opticaId(), ordenId);
+    }
+
+    @GetMapping("/ordenes/{ordenId}/boletas")
+    public List<DocumentoDto> deOrden(@PathVariable Long ordenId) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.deOrden(contextoOptica.opticaId(), ordenId);
+    }
+
+    @GetMapping("/documentos/{id}")
+    public DocumentoDto obtener(@PathVariable Long id) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.obtener(contextoOptica.opticaId(), id);
+    }
+
+    @PostMapping("/documentos/{id}/estado")
+    public DocumentoDto actualizarEstado(@PathVariable Long id) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.actualizarEstado(contextoOptica.opticaId(), id);
+    }
+
+    @GetMapping("/documentos/{id}/pdf")
+    public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
+        contextoOptica.exigirMostrador();
+        byte[] contenido = servicioDte.pdf(contextoOptica.opticaId(), id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename("boleta-" + id + ".pdf", StandardCharsets.UTF_8)
+                .build());
+        return ResponseEntity.ok().headers(headers).body(contenido);
+    }
+}
