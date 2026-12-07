@@ -44,6 +44,13 @@ public class DatosTributarios {
     @Column(name = "boletas_certificadas", nullable = false)
     private boolean boletasCertificadas;
 
+    /**
+     * Interruptor de la optica: si esta apagado el modulo de boletas queda
+     * inactivo aunque los datos y el certificado esten completos.
+     */
+    @Column(name = "boletas_habilitadas", nullable = false)
+    private boolean boletasHabilitadas;
+
     @Column(name = "certificado_en")
     private LocalDateTime certificadoEn;
 
@@ -112,6 +119,14 @@ public class DatosTributarios {
 
     public void setBoletasCertificadas(boolean boletasCertificadas) {
         this.boletasCertificadas = boletasCertificadas;
+    }
+
+    public boolean isBoletasHabilitadas() {
+        return boletasHabilitadas;
+    }
+
+    public void setBoletasHabilitadas(boolean boletasHabilitadas) {
+        this.boletasHabilitadas = boletasHabilitadas;
     }
 
     public LocalDateTime getCertificadoEn() {

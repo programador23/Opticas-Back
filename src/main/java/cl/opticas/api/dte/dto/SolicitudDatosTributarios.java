@@ -30,6 +30,8 @@ public record SolicitudDatosTributarios(
         @Size(max = 100)
         String comuna,
 
-        Boolean boletasCertificadas
+        Boolean boletasCertificadas,
+
+        Boolean boletasHabilitadas
 ) {
 }

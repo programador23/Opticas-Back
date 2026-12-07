@@ -40,6 +40,7 @@ class ServicioTributarioTest {
         d.setActeco(477300);
         d.setDireccion("Av. Siempre Viva 123");
         d.setComuna("Santiago");
+        d.setBoletasHabilitadas(true);
         return d;
     }
 
@@ -159,7 +160,7 @@ class ServicioTributarioTest {
 
         var solicitud = new cl.opticas.api.dte.dto.SolicitudDatosTributarios(
                 "Optica Nueva SpA", "Venta de lentes", 477300, 1,
-                "Calle 1", "Providencia", true);
+                "Calle 1", "Providencia", true, true);
 
         servicio(true).guardarDatos(10L, solicitud);
 
@@ -167,6 +168,24 @@ class ServicioTributarioTest {
         org.mockito.Mockito.verify(datosRepositorio).save(capturado.capture());
         assertThat(capturado.getValue().getRazonSocial()).isEqualTo("Optica Nueva SpA");
         assertThat(capturado.getValue().isBoletasCertificadas()).isTrue();
+        assertThat(capturado.getValue().isBoletasHabilitadas()).isTrue();
         assertThat(capturado.getValue().getCertificadoEn()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("Con las boletas desactivadas no se puede emitir")
+    void boletasDesactivadasBloquean() {
+        DatosTributarios datos = datos();
+        datos.setBoletasHabilitadas(false);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos));
+        when(certificadoRepositorio.findById(10L))
+                .thenReturn(Optional.of(certificado(LocalDate.now().plusYears(1))));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        var estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("desactivadas");
     }
 }

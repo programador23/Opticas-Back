@@ -77,6 +77,9 @@ public class ServicioTributario {
         if (datos == null) {
             return "Faltan los datos tributarios de la optica";
         }
+        if (!datos.isBoletasHabilitadas()) {
+            return "Las boletas electronicas estan desactivadas en Ajustes";
+        }
         if (certificado == null) {
             return "Falta el certificado digital";
         }
@@ -107,6 +110,9 @@ public class ServicioTributario {
             if (!antes && solicitud.boletasCertificadas()) {
                 datos.setCertificadoEn(LocalDateTime.now());
             }
+        }
+        if (solicitud.boletasHabilitadas() != null) {
+            datos.setBoletasHabilitadas(solicitud.boletasHabilitadas());
         }
         datos.setActualizadaEn(LocalDateTime.now());
         datosRepositorio.save(datos);
