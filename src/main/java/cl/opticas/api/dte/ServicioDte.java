@@ -234,6 +234,33 @@ public class ServicioDte {
     }
 
     /**
+     * Genera el PDF del documento y lo guarda.
+     *
+     * <p>Se guarda en la base y no se regenera en cada descarga: SimpleAPI no
+     * almacena documentos, y cada generacion consume una peticion de la cuota.
+     */
+    @Transactional
+    public byte[] generarPdf(Long opticaId, Long documentoId) {
+        DocumentoTributario documento = documentoRepositorio
+                .findByIdAndOpticaId(documentoId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
+
+        if (documento.getPdfDte() != null && documento.getPdfDte().length > 0) {
+            return documento.getPdfDte();
+        }
+        if (documento.getTrackId() == null || documento.getTrackId().isBlank()) {
+            throw ApiException.conflicto(
+                    "El documento aun no fue enviado al SII. No hay PDF que generar.");
+        }
+
+        byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getTrackId());
+        documento.setPdfDte(pdf);
+        documento.setActualizadoEn(LocalDateTime.now());
+        documentoRepositorio.save(documento);
+        return pdf;
+    }
+
+    /**
      * Consulta el estado en el SII y actualiza el documento. Se llama desde
      * la vista del documento mientras el estado sea ENVIADO.
      */

@@ -76,14 +76,29 @@ public class ClienteSimpleApi {
         return new EstadoEnvio(estado == null ? "DESCONOCIDO" : estado, respuesta.cuerpo());
     }
 
-    /** Genera el PDF del documento ya aceptado. */
+    /**
+     * Genera el PDF del documento ya aceptado.
+     *
+     * <p>Se pide como bytes y no como texto: un PDF es binario y convertirlo a
+     * String lo corrompe.
+     */
     public byte[] obtenerPdf(String trackId) {
         exigirConfigurado();
-        Respuesta respuesta = get("/dte/pdf/" + trackId);
-        if (respuesta.estado() >= 400) {
+        HttpRequest peticion = base("/dte/pdf/" + trackId).GET().build();
+        try {
+            HttpResponse<byte[]> respuesta = http.send(peticion,
+                    HttpResponse.BodyHandlers.ofByteArray());
+            if (respuesta.statusCode() >= 400) {
+                throw ApiException.conflicto("No fue posible generar el PDF del documento");
+            }
+            return respuesta.body();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw ApiException.conflicto("La generacion del PDF fue interrumpida");
+        } catch (java.io.IOException ex) {
+            registro.warn("Fallo la generacion del PDF: {}", ex.getMessage());
             throw ApiException.conflicto("No fue posible generar el PDF del documento");
         }
-        return respuesta.cuerpo().getBytes(StandardCharsets.ISO_8859_1);
     }
 
     /**

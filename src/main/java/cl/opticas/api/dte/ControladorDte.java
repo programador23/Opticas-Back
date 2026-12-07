@@ -123,7 +123,7 @@ public class ControladorDte {
     @GetMapping("/documentos/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
         contextoOptica.exigirMostrador();
-        byte[] contenido = servicioDte.pdf(contextoOptica.opticaId(), id);
+        byte[] contenido = servicioDte.generarPdf(contextoOptica.opticaId(), id);
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
         headers.setContentDisposition(ContentDisposition.attachment()
