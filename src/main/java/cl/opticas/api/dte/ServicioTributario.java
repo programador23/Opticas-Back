@@ -140,9 +140,4 @@ public class ServicioTributario {
             throw ApiException.solicitudInvalida(estado.motivo());
         }
     }
-
-    @Transactional(readOnly = true)
-    public boolean certificadoVigente(Long opticaId) {
-        return servicioCertificados.existe(opticaId);
-    }
 }

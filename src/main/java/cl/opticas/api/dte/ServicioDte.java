@@ -462,17 +462,6 @@ public class ServicioDte {
     ) {
     }
 
-    @Transactional(readOnly = true)
-    public byte[] pdf(Long opticaId, Long documentoId) {
-        DocumentoTributario documento = documentoRepositorio
-                .findByIdAndOpticaId(documentoId, opticaId)
-                .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
-        if (documento.getPdfDte() == null || documento.getPdfDte().length == 0) {
-            throw ApiException.noEncontrado("El PDF aun no esta disponible");
-        }
-        return documento.getPdfDte();
-    }
-
     /**
      * Genera el PDF del documento y lo guarda.
      *

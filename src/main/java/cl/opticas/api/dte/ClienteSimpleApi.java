@@ -59,10 +59,6 @@ public class ClienteSimpleApi {
         this.configuracion = configuracion;
     }
 
-    public boolean habilitado() {
-        return configuracion.configurado();
-    }
-
     /**
      * Paso 1: genera el DTE timbrado y firmado.
      *
@@ -418,21 +414,6 @@ public class ClienteSimpleApi {
     /** Extrae un campo de texto de un JSON plano sin traer una libreria extra. */
     private String extraerCampo(String json, String campo) {
         return extraerValor(json, campo);
-    }
-
-    private Long extraerNumero(String json, String campo) {
-        if (json == null) return null;
-        String patron = "\"" + campo + "\"";
-        int posicion = json.indexOf(patron);
-        if (posicion < 0) return null;
-        int dosPuntos = json.indexOf(':', posicion + patron.length());
-        if (dosPuntos < 0) return null;
-        int inicio = dosPuntos + 1;
-        while (inicio < json.length() && !Character.isDigit(json.charAt(inicio))) inicio++;
-        int fin = inicio;
-        while (fin < json.length() && Character.isDigit(json.charAt(fin))) fin++;
-        if (fin == inicio) return null;
-        return Long.parseLong(json.substring(inicio, fin));
     }
 
     private String escaparJson(String texto) {
