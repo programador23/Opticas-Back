@@ -35,6 +35,18 @@ public record SolicitudUsuario(
          * Indica si el usuario atiende pacientes. Obligatorio para TECNOLOGO;
          * opcional para ADMIN_OPTICA (optica atendida por una sola persona).
          */
-        Boolean atiende
+        Boolean atiende,
+
+        /**
+         * Sucursal donde opera el usuario. Nulo = casa matriz. El admin y el
+         * master pueden cambiarla en cualquier momento desde el selector.
+         */
+        Long sucursalId
 ) {
+
+    /** Compatibilidad con las llamadas que aun no indican sucursal. */
+    public SolicitudUsuario(String nombre, String email, String password, String rol,
+                            Long profesionalId, Boolean atiende) {
+        this(nombre, email, password, rol, profesionalId, atiende, null);
+    }
 }

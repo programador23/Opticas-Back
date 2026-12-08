@@ -48,7 +48,7 @@ class CajaPorRolTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
         when(contexto.actual()).thenReturn(principal);
         when(contexto.opticaId()).thenReturn(10L);
-        when(servicioCaja.resumen(eq(10L), any(), any())).thenReturn(new ResumenCajaDto(
+        when(servicioCaja.resumen(eq(10L), any(), any(), any())).thenReturn(new ResumenCajaDto(
                 LocalDate.now(), LocalDate.now(), 0, 0, 0, 0, 0, List.of(), List.of(), List.of()));
     }
 
@@ -63,7 +63,7 @@ class CajaPorRolTest {
                 .andExpect(status().isOk());
 
         LocalDate hoy = LocalDate.now();
-        verify(servicioCaja).resumen(10L, hoy, hoy);
+        verify(servicioCaja).resumen(eq(10L), any(), eq(hoy), eq(hoy));
     }
 
     @Test
@@ -76,6 +76,7 @@ class CajaPorRolTest {
                         .param("hasta", "2026-01-31"))
                 .andExpect(status().isOk());
 
-        verify(servicioCaja).resumen(10L, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31));
+        verify(servicioCaja).resumen(eq(10L), any(), eq(LocalDate.of(2026, 1, 1)), eq(LocalDate.of(2026, 1, 31)));
     }
 }
+

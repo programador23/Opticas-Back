@@ -131,17 +131,18 @@ public class ServicioOrdenes {
     }
 
     @Transactional(readOnly = true)
-    public Page<OrdenDto> listar(Long opticaId, EstadoOrden estado, String texto, Pageable pageable) {
+    public Page<OrdenDto> listar(Long opticaId, Long sucursalId, EstadoOrden estado, String texto,
+                                 Pageable pageable) {
         Page<Orden> pagina = ordenRepositorio.findAll(
-                OrdenEspecificaciones.deOptica(opticaId, estado,
+                OrdenEspecificaciones.deOptica(opticaId, sucursalId, estado,
                         texto == null || texto.isBlank() ? null : texto.trim()), pageable);
         return mapearPagina(pagina);
     }
 
     /** Tablero de taller: ordenes activas agrupables por estado. */
     @Transactional(readOnly = true)
-    public List<OrdenDto> tablero(Long opticaId) {
-        return mapear(ordenRepositorio.activas(opticaId));
+    public List<OrdenDto> tablero(Long opticaId, Long sucursalId) {
+        return mapear(ordenRepositorio.activas(opticaId, sucursalId));
     }
 
     /**

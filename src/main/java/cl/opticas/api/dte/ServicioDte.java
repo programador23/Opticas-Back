@@ -1,4 +1,4 @@
-﻿package cl.opticas.api.dte;
+package cl.opticas.api.dte;
 
 import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;

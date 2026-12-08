@@ -33,13 +33,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ReporteMensualTest {
     private final OrdenRepositorio ordenes = mock(OrdenRepositorio.class);
     private final OpticaRepositorio opticas = mock(OpticaRepositorio.class);
+    private final cl.opticas.api.sucursales.SucursalRepositorio sucursales =
+            mock(cl.opticas.api.sucursales.SucursalRepositorio.class);
     private final ServicioReportes servicio = new ServicioReportes(ordenes, mock(ClienteRepositorio.class));
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new ControladorReportes(
-            servicio, new ExportadorReporteMargenes(), opticas, new ContextoOptica(mock(cl.opticas.api.agenda.ProfesionalRepositorio.class), mock(cl.opticas.api.usuarios.UsuarioRepositorio.class), mock(cl.opticas.api.sucursales.SucursalRepositorio.class))))
+            servicio, new ExportadorReporteMargenes(), opticas, new ContextoOptica(mock(cl.opticas.api.agenda.ProfesionalRepositorio.class), mock(cl.opticas.api.usuarios.UsuarioRepositorio.class), sucursales)))
             .setControllerAdvice(new ManejadorErrores()).build();
 
     @BeforeEach
     void preparar() {
+        cl.opticas.api.sucursales.Sucursal matriz = new cl.opticas.api.sucursales.Sucursal();
+        matriz.setId(2L);
+        when(sucursales.findByOpticaIdAndEsMatrizTrue(anyLong())).thenReturn(Optional.of(matriz));
         autenticar(10L, "ADMIN_OPTICA");
     }
 
@@ -50,11 +55,11 @@ class ReporteMensualTest {
 
     @Test
     void agrupaDoceMesesIncluyeCerosYPermiteUtilidadNegativa() {
-        when(ordenes.ventasDelRango(eq(10L), any(), any())).thenReturn(List.of(
+        when(ordenes.ventasDelRango(eq(10L), any(), any(), any())).thenReturn(List.of(
                 orden(LocalDate.of(2024, 1, 1), 10000, 3000),
                 orden(LocalDate.of(2024, 1, 31), 2000, 1000),
                 orden(LocalDate.of(2024, 2, 29), 1000, 2500)));
-        var reporte = servicio.mensual(10L, 2024);
+        var reporte = servicio.mensual(10L, 2L, 2024);
         assertEquals(12, reporte.meses().size());
         assertEquals("2024-01", reporte.meses().get(0).mes());
         assertEquals(12000, reporte.meses().get(0).ventasClp());
@@ -64,17 +69,17 @@ class ReporteMensualTest {
         assertEquals(-1500, reporte.meses().get(1).utilidadClp());
         assertEquals(0, reporte.meses().get(2).ventasClp());
         assertEquals("2024-12", reporte.mesComparacion());
-        verify(ordenes).ventasDelRango(10L, LocalDate.of(2024, 1, 1).atStartOfDay(),
-                LocalDate.of(2025, 1, 1).atStartOfDay());
+        verify(ordenes).ventasDelRango(eq(10L), any(), eq(LocalDate.of(2024, 1, 1).atStartOfDay()),
+                eq(LocalDate.of(2025, 1, 1).atStartOfDay()));
     }
 
     @Test
     void periodoPredeterminadoCruzaAniosYComparaMesAnterior() {
         YearMonth actual = YearMonth.now();
         YearMonth anterior = actual.minusMonths(1);
-        when(ordenes.ventasDelRango(eq(10L), any(), any())).thenReturn(List.of(
+        when(ordenes.ventasDelRango(eq(10L), any(), any(), any())).thenReturn(List.of(
                 orden(anterior.atDay(1), 5000, 1000), orden(actual.atDay(1), 7500, 2000)));
-        var reporte = servicio.mensual(10L, null);
+        var reporte = servicio.mensual(10L, 2L, null);
         assertEquals(12, reporte.meses().size());
         assertEquals(actual.minusMonths(11).toString(), reporte.meses().get(0).mes());
         assertEquals(actual.toString(), reporte.mesComparacion());
@@ -85,22 +90,22 @@ class ReporteMensualTest {
 
     @Test
     void eneroSeComparaConDiciembreAunqueElFiltroSeaAnual() {
-        when(ordenes.ventasDelRango(eq(10L), any(), any())).thenReturn(List.of(
+        when(ordenes.ventasDelRango(eq(10L), any(), any(), any())).thenReturn(List.of(
                 orden(LocalDate.of(2023, 12, 31), 5000, 1000),
                 orden(LocalDate.of(2024, 1, 1), 7500, 2000)));
-        var reporte = servicio.mensual(10L, 2024, YearMonth.of(2024, 1));
+        var reporte = servicio.mensual(10L, 2L, 2024, YearMonth.of(2024, 1));
         assertEquals("2024-01", reporte.mesComparacion());
         assertEquals("2023-12", reporte.mesAnterior());
         assertEquals(5000, reporte.ventasMesAnteriorClp());
         assertEquals(7500, reporte.meses().get(0).ventasClp());
         assertEquals(12, reporte.meses().size());
-        verify(ordenes).ventasDelRango(10L, LocalDate.of(2023, 12, 1).atStartOfDay(),
-                LocalDate.of(2025, 1, 1).atStartOfDay());
+        verify(ordenes).ventasDelRango(eq(10L), any(), eq(LocalDate.of(2023, 12, 1).atStartOfDay()),
+                eq(LocalDate.of(2025, 1, 1).atStartOfDay()));
     }
 
     @Test
     void exportacionUsaLosMismosDatosMensuales() throws Exception {
-        when(ordenes.ventasDelRango(eq(10L), any(), any()))
+        when(ordenes.ventasDelRango(eq(10L), any(), any(), any()))
                 .thenReturn(List.of(orden(LocalDate.of(2024, 2, 29), 1000, 2500)));
         Optica optica = new Optica();
         optica.setNombre("Optica");
@@ -128,7 +133,7 @@ class ReporteMensualTest {
         autenticar(20L, "ADMIN_OPTICA");
         mvc.perform(get("/api/reportes/mensual").param("opticaId", "10"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.meses.length()").value(12));
-        verify(ordenes).ventasDelRango(eq(20L), any(), any());
+        verify(ordenes).ventasDelRango(eq(20L), any(), any(), any());
     }
 
     @Test
@@ -153,3 +158,5 @@ class ReporteMensualTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 }
+
+

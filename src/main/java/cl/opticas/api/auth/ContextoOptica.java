@@ -134,6 +134,11 @@ public class ContextoOptica {
      */
     public Long sucursalId() {
         Long opticaId = opticaId();
+        // El admin y el master eligen sucursal: la eleccion viaja en el token.
+        Long elegida = actual().getSucursalId();
+        if (elegida != null) {
+            return elegida;
+        }
         Long asignada = usuarioRepositorio.findById(actual().getId())
                 .map(Usuario::getSucursalId)
                 .orElse(null);

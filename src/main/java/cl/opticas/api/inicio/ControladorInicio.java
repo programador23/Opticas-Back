@@ -24,6 +24,6 @@ public class ControladorInicio {
 
     @GetMapping
     public InicioDto resumen() {
-        return servicioInicio.resumen(contextoOptica.opticaId());
+        return servicioInicio.resumen(contextoOptica.opticaId(), contextoOptica.sucursalId());
     }
 }

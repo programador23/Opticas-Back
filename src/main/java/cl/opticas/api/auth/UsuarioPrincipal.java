@@ -25,17 +25,25 @@ public class UsuarioPrincipal implements UserDetails {
     private final String rol;
     private final String passwordHash;
     private final Long profesionalId;
+    private final Long sucursalId;
 
     public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
                             String opticaLogoHash, String nombre, String email, String rol,
                             String passwordHash) {
         this(id, opticaId, opticaNombre, opticaColor, opticaLogoHash, nombre, email, rol,
-                passwordHash, null);
+                passwordHash, null, null);
     }
 
     public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
                             String opticaLogoHash, String nombre, String email, String rol,
                             String passwordHash, Long profesionalId) {
+        this(id, opticaId, opticaNombre, opticaColor, opticaLogoHash, nombre, email, rol,
+                passwordHash, profesionalId, null);
+    }
+
+    public UsuarioPrincipal(Long id, Long opticaId, String opticaNombre, String opticaColor,
+                            String opticaLogoHash, String nombre, String email, String rol,
+                            String passwordHash, Long profesionalId, Long sucursalId) {
         this.id = id;
         this.opticaId = opticaId;
         this.opticaNombre = opticaNombre;
@@ -46,6 +54,7 @@ public class UsuarioPrincipal implements UserDetails {
         this.rol = rol;
         this.passwordHash = passwordHash;
         this.profesionalId = profesionalId;
+        this.sucursalId = sucursalId;
     }
 
     /** Compatibilidad con llamadas que aun no indican color ni logo. */
@@ -77,8 +86,15 @@ public class UsuarioPrincipal implements UserDetails {
                 usuario.getEmail(),
                 usuario.getRol(),
                 usuario.getPasswordHash(),
-                profesionalId
+                profesionalId,
+                usuario.getSucursalId()
         );
+    }
+
+    /** Copia el principal con otra sucursal activa, conservando el resto. */
+    public UsuarioPrincipal conSucursal(Long nuevaSucursalId) {
+        return new UsuarioPrincipal(id, opticaId, opticaNombre, opticaColor, opticaLogoHash,
+                nombre, email, rol, passwordHash, profesionalId, nuevaSucursalId);
     }
 
     public Long getId() {
@@ -129,6 +145,19 @@ public class UsuarioPrincipal implements UserDetails {
 
     public Long getProfesionalId() {
         return profesionalId;
+    }
+
+    /**
+     * Sucursal activa de la sesion. El admin y el master pueden cambiarla sin
+     * salir; el resto de los roles opera siempre en la que les asignaron.
+     */
+    public Long getSucursalId() {
+        return sucursalId;
+    }
+
+    /** Solo admin de optica y master eligen sucursal. */
+    public boolean puedeElegirSucursal() {
+        return esAdmin() || esMaster();
     }
 
     /** Administrador de plataforma: opera sobre cualquier optica. */

@@ -35,16 +35,16 @@ public class ServicioAgenda {
     }
 
     @Transactional(readOnly = true)
-    public List<CitaDto> delDia(Long opticaId, LocalDate fecha, String profesional) {
+    public List<CitaDto> delDia(Long opticaId, Long sucursalId, LocalDate fecha, String profesional) {
         LocalDate dia = fecha == null ? LocalDate.now(ServicioProfesionales.ZONA) : fecha;
-        return buscarRango(opticaId, dia, 1, profesional)
+        return buscarRango(opticaId, sucursalId, dia, 1, profesional)
                 .stream().map(CitaDto::de).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<CitaDto> deSemana(Long opticaId, LocalDate desde, String profesional) {
+    public List<CitaDto> deSemana(Long opticaId, Long sucursalId, LocalDate desde, String profesional) {
         LocalDate inicio = desde == null ? LocalDate.now(ServicioProfesionales.ZONA) : desde;
-        return buscarRango(opticaId, inicio, 7, profesional)
+        return buscarRango(opticaId, sucursalId, inicio, 7, profesional)
                 .stream().map(CitaDto::de).toList();
     }
 
@@ -54,13 +54,14 @@ public class ServicioAgenda {
         return profesionales.obtener(opticaId, profesionalId, false).getNombre();
     }
 
-    private List<Cita> buscarRango(Long opticaId, LocalDate inicio, int dias, String profesional) {
+    private List<Cita> buscarRango(Long opticaId, Long sucursalId, LocalDate inicio, int dias,
+                                   String profesional) {
         String filtro = vacio(profesional);
         return filtro == null
-                ? citaRepositorio.delRango(opticaId, inicio.atStartOfDay(),
+                ? citaRepositorio.delRango(opticaId, sucursalId, inicio.atStartOfDay(),
                         inicio.plusDays(dias).atStartOfDay())
-                : citaRepositorio.delRangoPorProfesional(opticaId, inicio.atStartOfDay(),
-                        inicio.plusDays(dias).atStartOfDay(), filtro);
+                : citaRepositorio.delRangoPorProfesional(opticaId, sucursalId,
+                        inicio.atStartOfDay(), inicio.plusDays(dias).atStartOfDay(), filtro);
     }
 
     @Transactional

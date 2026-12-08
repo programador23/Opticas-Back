@@ -12,10 +12,14 @@ public final class ProductoEspecificaciones {
     private ProductoEspecificaciones() {
     }
 
-    public static Specification<Producto> deOptica(Long opticaId, String tipo, String texto) {
+    public static Specification<Producto> deOptica(Long opticaId, Long sucursalId,
+                                                   String tipo, String texto) {
         return (root, query, cb) -> {
             List<Predicate> condiciones = new ArrayList<>();
             condiciones.add(cb.equal(root.get("opticaId"), opticaId));
+            if (sucursalId != null) {
+                condiciones.add(cb.equal(root.get("sucursalId"), sucursalId));
+            }
             if (tipo != null && !tipo.isBlank()) {
                 condiciones.add(cb.equal(root.get("tipo"), tipo));
             }

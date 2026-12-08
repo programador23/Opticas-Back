@@ -33,6 +33,15 @@ public record SolicitudActualizacionUsuario(
          */
         Boolean atiende,
 
+        /** Sucursal donde opera. Nulo = casa matriz. */
+        Long sucursalId,
+
         boolean activo
 ) {
+
+    /** Compatibilidad con las llamadas que aun no indican sucursal. */
+    public SolicitudActualizacionUsuario(String nombre, String email, String rol,
+                                         Long profesionalId, Boolean atiende, boolean activo) {
+        this(nombre, email, rol, profesionalId, atiende, null, activo);
+    }
 }

@@ -34,31 +34,37 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
     @Query("""
             SELECT o FROM Orden o
             WHERE o.opticaId = :opticaId
+              AND o.sucursalId = :sucursalId
               AND o.estado NOT IN ('ENTREGADO', 'ANULADA', 'COTIZACION')
               AND (o.totalClp - (SELECT COALESCE(SUM(p.montoClp), 0) FROM Pago p
                                  WHERE p.ordenId = o.id AND p.anulado = FALSE)) > 0
             ORDER BY o.fechaPrometida
             """)
-    List<Orden> conSaldoPendiente(@Param("opticaId") Long opticaId);
+    List<Orden> conSaldoPendiente(@Param("opticaId") Long opticaId,
+                                  @Param("sucursalId") Long sucursalId);
 
     @Query("""
             SELECT o FROM Orden o
             WHERE o.opticaId = :opticaId
+              AND o.sucursalId = :sucursalId
               AND o.estado NOT IN ('COTIZACION', 'ANULADA')
               AND o.creadoEn >= :desde AND o.creadoEn < :hasta
             ORDER BY o.id
             """)
     List<Orden> ventasDelRango(@Param("opticaId") Long opticaId,
+                               @Param("sucursalId") Long sucursalId,
                                @Param("desde") LocalDateTime desde,
                                @Param("hasta") LocalDateTime hasta);
 
     @Query("""
             SELECT o FROM Orden o
             WHERE o.opticaId = :opticaId
+              AND o.sucursalId = :sucursalId
               AND o.estado NOT IN ('ENTREGADO', 'ANULADA')
             ORDER BY o.fechaPrometida NULLS LAST, o.numeroOrden
             """)
-    List<Orden> activas(@Param("opticaId") Long opticaId);
+    List<Orden> activas(@Param("opticaId") Long opticaId,
+                        @Param("sucursalId") Long sucursalId);
 
     /** Cotizaciones creadas antes del limite, candidatas a eliminarse. */
     @Query("""

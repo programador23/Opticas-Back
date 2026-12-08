@@ -13,10 +13,14 @@ public final class OrdenEspecificaciones {
     private OrdenEspecificaciones() {
     }
 
-    public static Specification<Orden> deOptica(Long opticaId, EstadoOrden estado, String texto) {
+    public static Specification<Orden> deOptica(Long opticaId, Long sucursalId,
+                                                EstadoOrden estado, String texto) {
         return (root, query, cb) -> {
             List<Predicate> condiciones = new ArrayList<>();
             condiciones.add(cb.equal(root.get("opticaId"), opticaId));
+            if (sucursalId != null) {
+                condiciones.add(cb.equal(root.get("sucursalId"), sucursalId));
+            }
             if (estado != null) {
                 condiciones.add(cb.equal(root.get("estado"), estado));
             }

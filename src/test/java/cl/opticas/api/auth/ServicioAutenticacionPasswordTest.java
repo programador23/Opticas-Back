@@ -47,7 +47,8 @@ class ServicioAutenticacionPasswordTest {
                 mock(ServicioSuscripciones.class),
                 passwordEncoder,
                 mock(ServicioJwt.class),
-                mock(ServicioGoogle.class));
+                mock(ServicioGoogle.class),
+                mock(cl.opticas.api.sucursales.SucursalRepositorio.class));
 
         master = new Usuario();
         master.setId(4L);

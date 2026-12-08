@@ -36,7 +36,8 @@ class ServicioUsuariosLimiteTest {
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         when(encoder.encode(anyString())).thenReturn("hash");
         servicio = new ServicioUsuarios(usuarioRepositorio, opticaRepositorio,
-                mock(ProfesionalRepositorio.class), encoder);
+                mock(ProfesionalRepositorio.class), encoder,
+                mock(cl.opticas.api.sucursales.SucursalRepositorio.class));
 
         optica = new Optica();
         optica.setId(OPTICA);

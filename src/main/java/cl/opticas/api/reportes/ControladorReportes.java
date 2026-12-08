@@ -47,20 +47,22 @@ public class ControladorReportes {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         contextoOptica.exigirAdmin();
-        return servicioReportes.margenes(contextoOptica.opticaId(), desde, hasta);
+        return servicioReportes.margenes(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                desde, hasta);
     }
 
     @GetMapping("/mensual")
     public ReporteMensualDto mensual(@RequestParam(required = false) Integer anio) {
         contextoOptica.exigirAdmin();
-        return servicioReportes.mensual(contextoOptica.opticaId(), anio);
+        return servicioReportes.mensual(contextoOptica.opticaId(), contextoOptica.sucursalId(), anio);
     }
 
     @GetMapping("/mensual/exportar")
     public ResponseEntity<byte[]> exportarMensual(@RequestParam(required = false) Integer anio) {
         contextoOptica.exigirAdmin();
         Long opticaId = contextoOptica.opticaId();
-        ReporteMensualDto reporte = servicioReportes.mensual(opticaId, anio);
+        ReporteMensualDto reporte = servicioReportes.mensual(opticaId,
+                contextoOptica.sucursalId(), anio);
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> cl.opticas.api.comun.ApiException.noEncontrado("Optica no encontrada"));
         String nombre = "ventas-mensuales-" + reporte.meses().get(0).mes() + "_"
@@ -91,7 +93,8 @@ public class ControladorReportes {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
         contextoOptica.exigirAdmin();
         Long opticaId = contextoOptica.opticaId();
-        ReporteMargenesDto reporte = servicioReportes.margenes(opticaId, desde, hasta);
+        ReporteMargenesDto reporte = servicioReportes.margenes(opticaId,
+                contextoOptica.sucursalId(), desde, hasta);
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> cl.opticas.api.comun.ApiException.noEncontrado("Optica no encontrada"));
 

@@ -5,6 +5,8 @@ import cl.opticas.api.agenda.ProfesionalRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
+import cl.opticas.api.sucursales.Sucursal;
+import cl.opticas.api.sucursales.SucursalRepositorio;
 import cl.opticas.api.usuarios.dto.SolicitudActualizacionUsuario;
 import cl.opticas.api.usuarios.dto.SolicitudCambioPassword;
 import cl.opticas.api.usuarios.dto.SolicitudUsuario;
@@ -24,15 +26,33 @@ public class ServicioUsuarios {
     private final OpticaRepositorio opticaRepositorio;
     private final ProfesionalRepositorio profesionalRepositorio;
     private final PasswordEncoder passwordEncoder;
+    private final SucursalRepositorio sucursalRepositorio;
+
+    /**
+     * La sucursal debe existir y pertenecer a la optica. Nulo significa casa
+     * matriz, que se resuelve al operar.
+     */
+    private Long validarSucursal(Long opticaId, Long sucursalId) {
+        if (sucursalId == null) return null;
+        Sucursal sucursal = sucursalRepositorio.findById(sucursalId)
+                .orElseThrow(() -> ApiException.solicitudInvalida("Sucursal no encontrada"));
+        if (!sucursal.getOpticaId().equals(opticaId)) {
+            throw ApiException.solicitudInvalida(
+                    "La sucursal no pertenece a esta optica");
+        }
+        return sucursalId;
+    }
 
     public ServicioUsuarios(UsuarioRepositorio usuarioRepositorio,
                             OpticaRepositorio opticaRepositorio,
                             ProfesionalRepositorio profesionalRepositorio,
-                            PasswordEncoder passwordEncoder) {
+                            PasswordEncoder passwordEncoder,
+                            SucursalRepositorio sucursalRepositorio) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
         this.passwordEncoder = passwordEncoder;
+        this.sucursalRepositorio = sucursalRepositorio;
     }
 
     @Transactional(readOnly = true)
@@ -71,6 +91,7 @@ public class ServicioUsuarios {
         usuario.setPasswordHash(passwordEncoder.encode(solicitud.password()));
         usuario.setRol(solicitud.rol());
         usuario.setActivo(true);
+        usuario.setSucursalId(validarSucursal(opticaId, solicitud.sucursalId()));
         Usuario guardado = usuarioRepositorio.save(usuario);
         Profesional profesional = vincularProfesional(opticaId, guardado, solicitud.rol(),
                 solicitud.profesionalId(), solicitud.atiende());
@@ -99,6 +120,7 @@ public class ServicioUsuarios {
         usuario.setEmail(email);
         usuario.setRol(solicitud.rol());
         usuario.setActivo(solicitud.activo());
+        usuario.setSucursalId(validarSucursal(opticaId, solicitud.sucursalId()));
         Usuario guardado = usuarioRepositorio.save(usuario);
         Profesional profesional = vincularProfesional(opticaId, guardado, solicitud.rol(),
                 solicitud.profesionalId(), solicitud.atiende());

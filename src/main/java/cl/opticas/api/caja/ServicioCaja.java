@@ -33,7 +33,7 @@ public class ServicioCaja {
     }
 
     @Transactional(readOnly = true)
-    public ResumenCajaDto resumen(Long opticaId, LocalDate desde, LocalDate hasta) {
+    public ResumenCajaDto resumen(Long opticaId, Long sucursalId, LocalDate desde, LocalDate hasta) {
         LocalDate inicio = desde == null ? LocalDate.now() : desde;
         LocalDate termino = hasta == null ? inicio : hasta;
         if (termino.isBefore(inicio)) {
@@ -42,7 +42,7 @@ public class ServicioCaja {
             termino = intercambio;
         }
 
-        List<Pago> pagos = pagoRepositorio.delRango(opticaId,
+        List<Pago> pagos = pagoRepositorio.delRango(opticaId, sucursalId,
                 inicio.atStartOfDay(), termino.plusDays(1).atStartOfDay());
 
         Map<Long, Orden> ordenes = ordenRepositorio.findAllById(
@@ -92,7 +92,8 @@ public class ServicioCaja {
                 })
                 .toList();
 
-        List<ResumenCajaDto.SaldoPendienteDto> saldos = ordenRepositorio.conSaldoPendiente(opticaId).stream()
+        List<ResumenCajaDto.SaldoPendienteDto> saldos = ordenRepositorio
+                .conSaldoPendiente(opticaId, sucursalId).stream()
                 .map(orden -> {
                     long abonado = ordenRepositorio.totalPagado(orden.getId());
                     Cliente cliente = clientes.get(orden.getClienteId());

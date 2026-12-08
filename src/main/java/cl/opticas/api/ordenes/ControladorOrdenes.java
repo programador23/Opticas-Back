@@ -50,12 +50,13 @@ public class ControladorOrdenes {
                                    @RequestParam(defaultValue = "0") int pagina,
                                    @RequestParam(defaultValue = "20") int tamano) {
         Pageable pageable = PageRequest.of(pagina, tamano, Sort.by(Sort.Direction.DESC, "id"));
-        return Pagina.de(servicioOrdenes.listar(contextoOptica.opticaId(), estado, texto, pageable));
+        return Pagina.de(servicioOrdenes.listar(contextoOptica.opticaId(),
+                contextoOptica.sucursalId(), estado, texto, pageable));
     }
 
     @GetMapping("/tablero")
     public List<OrdenDto> tablero() {
-        return servicioOrdenes.tablero(contextoOptica.opticaId());
+        return servicioOrdenes.tablero(contextoOptica.opticaId(), contextoOptica.sucursalId());
     }
 
     @GetMapping("/{id}")

@@ -97,7 +97,8 @@ public class ControladorAutenticacion {
                 principal.getOpticaLogoHash(),
                 // Se resuelve en cada consulta: si el administrador vincula o
                 // desvincula al usuario, la sesion lo refleja sin reingresar.
-                contextoOptica.profesionalIdOpcional()
+                contextoOptica.profesionalIdOpcional(),
+                contextoOptica.sucursalId()
         );
     }
 
@@ -106,6 +107,17 @@ public class ControladorAutenticacion {
     public ServicioAutenticacion.RespuestaLogin cambiarOptica(
             @Valid @RequestBody SolicitudCambioOptica solicitud) {
         return servicioAutenticacion.cambiarOptica(contextoOptica.actual(), solicitud.opticaId());
+    }
+
+    /**
+     * El admin y el master cambian la sucursal activa y reciben un token nuevo.
+     * El resto de los roles opera siempre en la sucursal que les asignaron.
+     */
+    @PostMapping("/sucursal")
+    public ServicioAutenticacion.RespuestaLogin cambiarSucursal(
+            @Valid @RequestBody SolicitudCambioSucursal solicitud) {
+        return servicioAutenticacion.cambiarSucursal(
+                contextoOptica.actual(), solicitud.sucursalId());
     }
 
     /**
@@ -132,6 +144,12 @@ public class ControladorAutenticacion {
     public record SolicitudCambioOptica(
             @NotNull(message = "Debe indicar la optica")
             Long opticaId
+    ) {
+    }
+
+    public record SolicitudCambioSucursal(
+            @NotNull(message = "Debe indicar la sucursal")
+            Long sucursalId
     ) {
     }
 

@@ -43,11 +43,11 @@ public class ServicioReportes {
     }
 
     @Transactional(readOnly = true)
-    public ReporteMargenesDto margenes(Long opticaId, LocalDate desde, LocalDate hasta) {
+    public ReporteMargenesDto margenes(Long opticaId, Long sucursalId, LocalDate desde, LocalDate hasta) {
         LocalDate inicio = desde == null ? LocalDate.now().withDayOfMonth(1) : desde;
         LocalDate termino = hasta == null ? LocalDate.now() : hasta;
 
-        List<Orden> ordenes = ordenRepositorio.ventasDelRango(opticaId,
+        List<Orden> ordenes = ordenRepositorio.ventasDelRango(opticaId, sucursalId,
                 inicio.atStartOfDay(), termino.plusDays(1).atStartOfDay());
 
         Map<Long, Cliente> clientes = clienteRepositorio.findAllById(
@@ -84,11 +84,11 @@ public class ServicioReportes {
     }
 
     @Transactional(readOnly = true)
-    public ReporteMensualDto mensual(Long opticaId, Integer anio) {
-        return mensual(opticaId, anio, YearMonth.now());
+    public ReporteMensualDto mensual(Long opticaId, Long sucursalId, Integer anio) {
+        return mensual(opticaId, sucursalId, anio, YearMonth.now());
     }
 
-    ReporteMensualDto mensual(Long opticaId, Integer anio, YearMonth actual) {
+    ReporteMensualDto mensual(Long opticaId, Long sucursalId, Integer anio, YearMonth actual) {
         if (anio != null && (anio < 1 || anio > actual.getYear())) {
             throw ApiException.solicitudInvalida("Ingrese un año entre 1 y el año actual");
         }
@@ -98,7 +98,7 @@ public class ServicioReportes {
         YearMonth mesAnterior = comparacion.minusMonths(1);
         YearMonth inicioConsulta = mesAnterior.isBefore(inicio) ? mesAnterior : inicio;
         Map<YearMonth, long[]> totales = new HashMap<>();
-        for (Orden orden : ordenRepositorio.ventasDelRango(opticaId,
+        for (Orden orden : ordenRepositorio.ventasDelRango(opticaId, sucursalId,
                 inicioConsulta.atDay(1).atStartOfDay(), fin.plusMonths(1).atDay(1).atStartOfDay())) {
             long[] total = totales.computeIfAbsent(YearMonth.from(orden.getCreadoEn()), mes -> new long[2]);
             total[0] = Math.addExact(total[0], orden.getTotalClp());

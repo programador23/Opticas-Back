@@ -42,7 +42,8 @@ class ServicioUsuariosTecnologoTest {
         PasswordEncoder encoder = mock(PasswordEncoder.class);
         when(encoder.encode(anyString())).thenReturn("hash");
         servicio = new ServicioUsuarios(usuarioRepositorio, opticaRepositorio,
-                profesionalRepositorio, encoder);
+                profesionalRepositorio, encoder,
+                mock(cl.opticas.api.sucursales.SucursalRepositorio.class));
 
         optica = new Optica();
         optica.setId(10L);

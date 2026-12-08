@@ -14,6 +14,8 @@ public record UsuarioDto(
         String opticaNombre,
         Long profesionalId,
         String profesionalNombre,
+        /** Sucursal donde opera. Nulo = casa matriz. */
+        Long sucursalId,
         /** Cuenta que creo la optica: no se puede eliminar. */
         boolean administradorOriginal,
         LocalDateTime creadoEn
@@ -38,6 +40,7 @@ public record UsuarioDto(
                 usuario.getOptica() == null ? null : usuario.getOptica().getNombre(),
                 profesionalId,
                 profesionalNombre,
+                usuario.getSucursalId(),
                 administradorOriginal,
                 usuario.getCreadoEn()
         );

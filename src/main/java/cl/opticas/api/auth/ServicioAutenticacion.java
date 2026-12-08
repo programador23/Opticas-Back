@@ -6,6 +6,8 @@ import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
+import cl.opticas.api.sucursales.Sucursal;
+import cl.opticas.api.sucursales.SucursalRepositorio;
 import cl.opticas.api.usuarios.Usuario;
 import cl.opticas.api.usuarios.UsuarioRepositorio;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -22,6 +24,7 @@ public class ServicioAutenticacion {
     private final PasswordEncoder passwordEncoder;
     private final ServicioJwt servicioJwt;
     private final ServicioGoogle servicioGoogle;
+    private final SucursalRepositorio sucursalRepositorio;
 
     public ServicioAutenticacion(UsuarioRepositorio usuarioRepositorio,
                                  OpticaRepositorio opticaRepositorio,
@@ -29,7 +32,8 @@ public class ServicioAutenticacion {
                                  ServicioSuscripciones servicioSuscripciones,
                                  PasswordEncoder passwordEncoder,
                                  ServicioJwt servicioJwt,
-                                 ServicioGoogle servicioGoogle) {
+                                 ServicioGoogle servicioGoogle,
+                                 SucursalRepositorio sucursalRepositorio) {
         this.usuarioRepositorio = usuarioRepositorio;
         this.opticaRepositorio = opticaRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
@@ -37,6 +41,7 @@ public class ServicioAutenticacion {
         this.passwordEncoder = passwordEncoder;
         this.servicioJwt = servicioJwt;
         this.servicioGoogle = servicioGoogle;
+        this.sucursalRepositorio = sucursalRepositorio;
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +146,31 @@ public class ServicioAutenticacion {
     }
 
     /**
+     * Cambia la sucursal activa del admin o del master y devuelve un token
+     * nuevo. El resto de los roles opera siempre en la sucursal asignada.
+     */
+    @Transactional(readOnly = true)
+    public RespuestaLogin cambiarSucursal(UsuarioPrincipal principal, Long sucursalId) {
+        if (!principal.puedeElegirSucursal()) {
+            throw ApiException.prohibido(
+                    "Solo el administrador puede cambiar de sucursal");
+        }
+        if (principal.getOpticaId() == null) {
+            throw ApiException.solicitudInvalida(
+                    "Seleccione una optica antes de elegir sucursal");
+        }
+        Sucursal sucursal = sucursalRepositorio.findById(sucursalId)
+                .orElseThrow(() -> ApiException.noEncontrado("Sucursal no encontrada"));
+        if (!sucursal.getOpticaId().equals(principal.getOpticaId())) {
+            throw ApiException.prohibido("La sucursal no pertenece a su optica");
+        }
+        if (!sucursal.isActiva()) {
+            throw ApiException.prohibido("La sucursal se encuentra deshabilitada");
+        }
+        return respuesta(principal.conSucursal(sucursalId));
+    }
+
+    /**
      * Cambia la contrasena del propio usuario. Exige la contrasena actual:
      * un token robado no basta para apropiarse de la cuenta.
      *
@@ -200,7 +230,8 @@ public class ServicioAutenticacion {
                         principal.getOpticaNombre(),
                         principal.getOpticaColor(),
                         principal.getOpticaLogoHash(),
-                        principal.getProfesionalId()
+                        principal.getProfesionalId(),
+                        principal.getSucursalId()
                 )
         );
     }
@@ -210,7 +241,7 @@ public class ServicioAutenticacion {
 
     public record DatosSesion(Long usuarioId, String nombre, String email, String rol,
                               Long opticaId, String opticaNombre, String opticaColor,
-                              String opticaLogoHash, Long profesionalId) {
+                              String opticaLogoHash, Long profesionalId, Long sucursalId) {
     }
 
     public record RespuestaLogin(String token, String tipo, long expiraEnSegundos, DatosSesion sesion) {

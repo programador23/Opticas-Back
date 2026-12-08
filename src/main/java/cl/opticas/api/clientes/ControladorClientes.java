@@ -77,8 +77,8 @@ public class ControladorClientes {
         Long opticaId = contextoOptica.opticaId();
         servicioClientes.obtener(id, opticaId);
         List<RecetaDto> recetas = servicioRecetas.historialCliente(id, opticaId);
-        List<OrdenDto> ordenes = servicioOrdenes.listar(opticaId, null, null,
-                        org.springframework.data.domain.PageRequest.of(0, 50))
+        List<OrdenDto> ordenes = servicioOrdenes.listar(opticaId, contextoOptica.sucursalId(),
+                        null, null, org.springframework.data.domain.PageRequest.of(0, 50))
                 .getContent().stream()
                 .filter(orden -> orden.clienteId().equals(id))
                 .toList();

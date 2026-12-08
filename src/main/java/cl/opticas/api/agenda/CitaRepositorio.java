@@ -44,20 +44,24 @@ public interface CitaRepositorio extends JpaRepository<Cita, Long> {
 
     @Query("""
             SELECT c FROM Cita c
-            WHERE c.opticaId = :opticaId AND c.inicio >= :desde AND c.inicio < :hasta
+            WHERE c.opticaId = :opticaId AND c.sucursalId = :sucursalId
+              AND c.inicio >= :desde AND c.inicio < :hasta
             ORDER BY c.inicio
             """)
     List<Cita> delRango(@Param("opticaId") Long opticaId,
+                        @Param("sucursalId") Long sucursalId,
                         @Param("desde") LocalDateTime desde,
                         @Param("hasta") LocalDateTime hasta);
 
     @Query("""
             SELECT c FROM Cita c
-            WHERE c.opticaId = :opticaId AND c.inicio >= :desde AND c.inicio < :hasta
+            WHERE c.opticaId = :opticaId AND c.sucursalId = :sucursalId
+              AND c.inicio >= :desde AND c.inicio < :hasta
               AND LOWER(c.profesionalNombre) LIKE LOWER(CONCAT('%', :profesional, '%'))
             ORDER BY c.inicio
             """)
     List<Cita> delRangoPorProfesional(@Param("opticaId") Long opticaId,
+                                      @Param("sucursalId") Long sucursalId,
                                       @Param("desde") LocalDateTime desde,
                                       @Param("hasta") LocalDateTime hasta,
                                       @Param("profesional") String profesional);

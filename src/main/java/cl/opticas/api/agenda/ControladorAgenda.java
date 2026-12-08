@@ -36,8 +36,8 @@ public class ControladorAgenda {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha,
             @RequestParam(required = false) String profesional) {
         contextoOptica.exigirMostrador();
-        return servicioAgenda.delDia(contextoOptica.opticaId(), fecha,
-                profesionalDelUsuario(profesional));
+        return servicioAgenda.delDia(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                fecha, profesionalDelUsuario(profesional));
     }
 
     @GetMapping("/semana")
@@ -45,8 +45,8 @@ public class ControladorAgenda {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             @RequestParam(required = false) String profesional) {
         contextoOptica.exigirMostrador();
-        return servicioAgenda.deSemana(contextoOptica.opticaId(), desde,
-                profesionalDelUsuario(profesional));
+        return servicioAgenda.deSemana(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                desde, profesionalDelUsuario(profesional));
     }
 
     @PostMapping

@@ -81,8 +81,8 @@ class CostosOrdenTest {
         assertEquals(700, orden.getItems().get(1).getCostoUnitarioClp());
         assertEquals(10000, orden.getTotalClp());
         verify(ordenes).save(orden);
-        when(ordenes.ventasDelRango(eq(10L), any(), any())).thenReturn(List.of(orden));
-        var reporte = servicio.margenes(10L, LocalDate.now(), LocalDate.now());
+        when(ordenes.ventasDelRango(eq(10L), any(), any(), any())).thenReturn(List.of(orden));
+        var reporte = servicio.margenes(10L, 2L, LocalDate.now(), LocalDate.now());
         assertEquals(3700, reporte.totalCostosClp());
         assertEquals(6300, reporte.utilidadClp());
         assertEquals(63.0, reporte.margenPorcentaje());
@@ -171,3 +171,4 @@ class CostosOrdenTest {
                 new UsernamePasswordAuthenticationToken(principal, null, principal.getAuthorities()));
     }
 }
+

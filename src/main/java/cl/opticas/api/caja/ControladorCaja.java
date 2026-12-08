@@ -31,10 +31,12 @@ public class ControladorCaja {
         // consultar periodos anteriores ni el mes completo.
         if (contextoOptica.actual().esVendedor()) {
             LocalDate hoy = LocalDate.now();
-            return servicioCaja.resumen(contextoOptica.opticaId(), hoy, hoy);
+            return servicioCaja.resumen(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                    hoy, hoy);
         }
         LocalDate inicio = desde != null ? desde : fecha;
         LocalDate termino = hasta != null ? hasta : inicio;
-        return servicioCaja.resumen(contextoOptica.opticaId(), inicio, termino);
+        return servicioCaja.resumen(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                inicio, termino);
     }
 }

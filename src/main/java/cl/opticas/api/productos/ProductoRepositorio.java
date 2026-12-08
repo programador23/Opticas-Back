@@ -21,14 +21,17 @@ public interface ProductoRepositorio extends JpaRepository<Producto, Long>,
     @Query("SELECT p FROM Producto p WHERE p.id = :id AND p.opticaId = :opticaId")
     Optional<Producto> bloquearParaActualizar(@Param("id") Long id, @Param("opticaId") Long opticaId);
 
-    List<Producto> findByOpticaIdAndTipoAndActivoTrueOrderByMarcaAscModeloAsc(Long opticaId, String tipo);
+    List<Producto> findByOpticaIdAndSucursalIdAndTipoAndActivoTrueOrderByMarcaAscModeloAsc(
+            Long opticaId, Long sucursalId, String tipo);
 
     @Query("""
             SELECT p FROM Producto p
-            WHERE p.opticaId = :opticaId AND p.activo = TRUE AND p.stockActual <= p.stockMinimo
+            WHERE p.opticaId = :opticaId AND p.sucursalId = :sucursalId
+              AND p.activo = TRUE AND p.stockActual <= p.stockMinimo
             ORDER BY p.stockActual
             """)
-    List<Producto> conStockBajo(@Param("opticaId") Long opticaId);
+    List<Producto> conStockBajo(@Param("opticaId") Long opticaId,
+                                @Param("sucursalId") Long sucursalId);
     @Modifying
     @Query("DELETE FROM Producto p WHERE p.opticaId = :opticaId")
     void deleteByOpticaId(@Param("opticaId") Long opticaId);

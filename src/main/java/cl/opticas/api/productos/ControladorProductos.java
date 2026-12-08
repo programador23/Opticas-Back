@@ -33,18 +33,21 @@ public class ControladorProductos {
                                       @RequestParam(required = false) String texto,
                                       @RequestParam(defaultValue = "0") int pagina,
                                       @RequestParam(defaultValue = "20") int tamano) {
-        return servicioProductos.buscar(contextoOptica.opticaId(), tipo, texto, pagina, tamano);
+        return servicioProductos.buscar(contextoOptica.opticaId(), contextoOptica.sucursalId(),
+                tipo, texto, pagina, tamano);
     }
 
     /** Listado para selectores del meson (solo activos y del tipo pedido). */
     @GetMapping("/disponibles")
     public List<ProductoDto> disponibles(@RequestParam String tipo) {
-        return servicioProductos.disponibles(contextoOptica.opticaId(), tipo);
+        return servicioProductos.disponibles(contextoOptica.opticaId(),
+                contextoOptica.sucursalId(), tipo);
     }
 
     @GetMapping("/stock-bajo")
     public List<ProductoDto> stockBajo() {
-        return servicioProductos.conStockBajo(contextoOptica.opticaId());
+        return servicioProductos.conStockBajo(contextoOptica.opticaId(),
+                contextoOptica.sucursalId());
     }
 
     @GetMapping("/{id}")

@@ -74,6 +74,9 @@ public class ServicioJwt {
         if (principal.getProfesionalId() != null) {
             constructor.claim("profesionalId", principal.getProfesionalId());
         }
+        if (principal.getSucursalId() != null) {
+            constructor.claim("sucursalId", principal.getSucursalId());
+        }
         return constructor.signWith(clave).compact();
     }
 
@@ -86,6 +89,7 @@ public class ServicioJwt {
 
         Number opticaId = claims.get("opticaId", Number.class);
         Number profesionalId = claims.get("profesionalId", Number.class);
+        Number sucursalId = claims.get("sucursalId", Number.class);
         return new UsuarioPrincipal(
                 Long.valueOf(claims.getSubject()),
                 opticaId == null ? null : opticaId.longValue(),
@@ -96,7 +100,8 @@ public class ServicioJwt {
                 claims.get("email", String.class),
                 claims.get("rol", String.class),
                 null,
-                profesionalId == null ? null : profesionalId.longValue()
+                profesionalId == null ? null : profesionalId.longValue(),
+                sucursalId == null ? null : sucursalId.longValue()
         );
     }
 

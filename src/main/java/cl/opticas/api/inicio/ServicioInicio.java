@@ -53,11 +53,11 @@ public class ServicioInicio {
     }
 
     @Transactional(readOnly = true)
-    public InicioDto resumen(Long opticaId) {
+    public InicioDto resumen(Long opticaId, Long sucursalId) {
         LocalDate hoy = LocalDate.now();
 
-        ResumenCajaDto caja = servicioCaja.resumen(opticaId, hoy, hoy);
-        List<Orden> activas = ordenRepositorio.activas(opticaId);
+        ResumenCajaDto caja = servicioCaja.resumen(opticaId, sucursalId, hoy, hoy);
+        List<Orden> activas = ordenRepositorio.activas(opticaId, sucursalId);
 
         Map<Long, Cliente> clientes = clienteRepositorio.findAllById(
                         activas.stream().map(Orden::getClienteId).distinct().toList())
@@ -84,7 +84,7 @@ public class ServicioInicio {
                 .filter(orden -> orden.getEstado() == EstadoOrden.COTIZACION)
                 .count();
 
-        List<Cita> citas = citaRepositorio.delRango(opticaId,
+        List<Cita> citas = citaRepositorio.delRango(opticaId, sucursalId,
                 hoy.atStartOfDay(), hoy.plusDays(1).atStartOfDay());
 
         return new InicioDto(
@@ -99,7 +99,7 @@ public class ServicioInicio {
                 atrasadas.size(),
                 cotizaciones,
                 citas.size(),
-                productoRepositorio.conStockBajo(opticaId).size(),
+                productoRepositorio.conStockBajo(opticaId, sucursalId).size(),
                 atrasadas.stream().limit(MAXIMO_LISTA)
                         .map(orden -> aResumen(orden, clientes, hoy)).toList(),
                 listas.stream().limit(MAXIMO_LISTA)

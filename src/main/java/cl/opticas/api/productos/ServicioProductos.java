@@ -23,10 +23,11 @@ public class ServicioProductos {
     }
 
     @Transactional(readOnly = true)
-    public Pagina<ProductoDto> buscar(Long opticaId, String tipo, String texto, int pagina, int tamano) {
+    public Pagina<ProductoDto> buscar(Long opticaId, Long sucursalId, String tipo, String texto,
+                                      int pagina, int tamano) {
         Pageable pageable = PageRequest.of(pagina, tamano);
         Page<Producto> resultado = productoRepositorio.findAll(
-                ProductoEspecificaciones.deOptica(opticaId, normalizarTipo(tipo),
+                ProductoEspecificaciones.deOptica(opticaId, sucursalId, normalizarTipo(tipo),
                         texto == null || texto.isBlank() ? null : texto.trim()), pageable);
         return new Pagina<>(
                 resultado.getContent().stream().map(ProductoDto::de).toList(),
@@ -38,15 +39,17 @@ public class ServicioProductos {
     }
 
     @Transactional(readOnly = true)
-    public List<ProductoDto> disponibles(Long opticaId, String tipo) {
+    public List<ProductoDto> disponibles(Long opticaId, Long sucursalId, String tipo) {
         return productoRepositorio
-                .findByOpticaIdAndTipoAndActivoTrueOrderByMarcaAscModeloAsc(opticaId, normalizarTipo(tipo))
+                .findByOpticaIdAndSucursalIdAndTipoAndActivoTrueOrderByMarcaAscModeloAsc(
+                        opticaId, sucursalId, normalizarTipo(tipo))
                 .stream().map(ProductoDto::de).toList();
     }
 
     @Transactional(readOnly = true)
-    public List<ProductoDto> conStockBajo(Long opticaId) {
-        return productoRepositorio.conStockBajo(opticaId).stream().map(ProductoDto::de).toList();
+    public List<ProductoDto> conStockBajo(Long opticaId, Long sucursalId) {
+        return productoRepositorio.conStockBajo(opticaId, sucursalId)
+                .stream().map(ProductoDto::de).toList();
     }
 
     @Transactional(readOnly = true)
