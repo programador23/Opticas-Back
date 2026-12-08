@@ -218,7 +218,7 @@ public class ServicioDte {
         json.append("\"Detalles\":[{");
         json.append("\"IndicadorExento\":0,");
         json.append("\"Nombre\":\"").append(escaparJson("Servicios opticos")).append("\",");
-        json.append("\"Descripcion\":\"").append(escaparJson("Orden N° "
+        json.append("\"Descripcion\":\"").append(escaparJson("Orden NÃ‚Â° "
                 + documento.getOrdenId())).append("\",");
         json.append("\"Cantidad\":1.0,");
         json.append("\"UnidadMedida\":\"un\",");
@@ -296,7 +296,11 @@ public class ServicioDte {
 
         DocumentoTributario nota = new DocumentoTributario();
         nota.setOpticaId(opticaId);
-        nota.setOrdenId(original.getOrdenId());
+        // La nota no hereda la orden: el indice unico ux_documentos_orden_vigente
+        // admite una sola fila vigente por orden, y la boleta original sigue
+        // vigente como ANULADO. La nota se vincula por referencia_tipo_dte y
+        // referencia_folio, que es como el SII la asocia.
+        nota.setOrdenId(null);
         nota.setTipoDte(DocumentoTributario.NOTA_CREDITO);
         nota.setFolio(folio);
         nota.setEstado("PENDIENTE");
@@ -525,7 +529,10 @@ public class ServicioDte {
         documento.setActualizadoEn(LocalDateTime.now());
 
         switch (estado.estado().toUpperCase()) {
-            case "DOK", "EPR" -> documento.setEstado("ACEPTADO");
+            case "DOK" -> documento.setEstado("ACEPTADO");
+            // EPR es "en proceso": el SII todavia no resolvio. Se deja en
+            // ENVIADO para que la consulta de estado lo vuelva a revisar.
+            case "EPR" -> documento.setEstado("ENVIADO");
             case "RCT", "RFR", "FAN", "FAU" -> documento.setEstado("RECHAZADO");
             default -> {
                 // Sigue pendiente: el SII puede demorar en responder.

@@ -82,6 +82,30 @@ class AnulacionBoletaTest {
     }
 
     @Test
+    @DisplayName("La nota de credito no hereda la orden de la boleta")
+    void laNotaNoHeredaLaOrden() {
+        servicio.anular(10L, 1L, "Error en el monto");
+
+        // El indice unico ux_documentos_orden_vigente admite una sola fila
+        // vigente por orden. La boleta original sigue vigente como ANULADO,
+        // asi que la nota debe quedar sin orden_id o la insercion falla.
+        var guardada = capturarNota();
+        assertThat(guardada.getOrdenId()).isNull();
+        assertThat(guardada.getReferenciaTipoDte())
+                .isEqualTo(DocumentoTributario.BOLETA_ELECTRONICA);
+        assertThat(guardada.getReferenciaFolio()).isEqualTo(100L);
+    }
+
+    private DocumentoTributario capturarNota() {
+        var captor = org.mockito.ArgumentCaptor.forClass(DocumentoTributario.class);
+        verify(documentos, org.mockito.Mockito.atLeastOnce()).save(captor.capture());
+        return captor.getAllValues().stream()
+                .filter(d -> d.getTipoDte() == DocumentoTributario.NOTA_CREDITO)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    @Test
     @DisplayName("La boleta original queda marcada como anulada")
     void marcaLaBoletaOriginal() {
         servicio.anular(10L, 1L, "Error en el monto");

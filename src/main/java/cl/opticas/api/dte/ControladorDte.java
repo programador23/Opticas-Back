@@ -58,6 +58,22 @@ public class ControladorDte {
         return servicioTributario.estado(contextoOptica.opticaId());
     }
 
+    /**
+     * Disponibilidad del modulo de boletas. Lo consulta cualquier usuario de
+     * mostrador para saber si debe ofrecer la emision; el detalle tributario
+     * completo sigue reservado al administrador.
+     */
+    @GetMapping("/mi-optica/boletas-habilitadas")
+    public DisponibilidadBoletas disponibilidad() {
+        contextoOptica.exigirMostrador();
+        EstadoTributarioDto estado = servicioTributario.estado(contextoOptica.opticaId());
+        return new DisponibilidadBoletas(
+                estado.datos() != null && estado.datos().boletasHabilitadas());
+    }
+
+    public record DisponibilidadBoletas(boolean habilitadas) {
+    }
+
     @PutMapping("/mi-optica/tributario")
     public EstadoTributarioDto guardar(@Valid @RequestBody SolicitudDatosTributarios solicitud) {
         contextoOptica.exigirAdmin();
