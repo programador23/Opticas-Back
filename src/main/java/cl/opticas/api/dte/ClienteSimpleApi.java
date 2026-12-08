@@ -19,11 +19,11 @@ import java.util.UUID;
  *
  * <p>El flujo real tiene tres pasos, no uno:
  * <ol>
- *   <li>{@code POST /api/v1/dte/generar} — recibe el JSON del documento, el
+ *   <li>{@code POST /api/v1/dte/generar} Ã¢â‚¬â€ recibe el JSON del documento, el
  *       .pfx y el CAF; devuelve el XML del DTE ya timbrado y firmado.</li>
- *   <li>{@code POST /api/v1/envio/generar} — arma el sobre EnvioBOLETA con el
+ *   <li>{@code POST /api/v1/envio/generar} Ã¢â‚¬â€ arma el sobre EnvioBOLETA con el
  *       XML anterior.</li>
- *   <li>{@code POST /api/v1/envio/enviar} — sube el sobre al SII y devuelve el
+ *   <li>{@code POST /api/v1/envio/enviar} Ã¢â‚¬â€ sube el sobre al SII y devuelve el
  *       track id para consultar el estado.</li>
  * </ol>
  *
@@ -73,7 +73,7 @@ public class ClienteSimpleApi {
      */
     public String generarDte(String jsonDocumento, byte[] certificadoPfx, byte[] cafXml) {
         exigirConfigurado();
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", jsonDocumento)
                 .archivo("files", "certificado.pfx", certificadoPfx)
                 .archivo("files2", "caf.xml", cafXml);
@@ -101,7 +101,7 @@ public class ClienteSimpleApi {
      */
     public String generarSobre(String jsonCaratula, byte[] certificadoPfx, byte[] xmlDte) {
         exigirConfigurado();
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", jsonCaratula)
                 .archivo("files", "certificado.pfx", certificadoPfx)
                 .archivo("files2", "dte.xml", xmlDte);
@@ -130,7 +130,7 @@ public class ClienteSimpleApi {
                 + "\"Rut\":\"" + escaparJson(rutEnvia) + "\"},"
                 + "\"Ambiente\":" + ambiente() + ","
                 + "\"Tipo\":" + TIPO_ENVIO_BOLETA + "}";
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", json)
                 .archivo("files", "certificado.pfx", certificadoPfx)
                 .archivo("files2", "envio.xml", sobreXml);
@@ -168,7 +168,7 @@ public class ClienteSimpleApi {
                 + "\"Tipo\":" + tipoDte + ","
                 + "\"Ambiente\":" + ambiente() + ","
                 + "\"ServidorBoletaREST\":true}";
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", json)
                 .archivo("files", "certificado.pfx", certificadoPfx);
         Respuesta respuesta = post("/api/v1/consulta/dte", cuerpo);
@@ -193,7 +193,7 @@ public class ClienteSimpleApi {
         exigirConfigurado();
         String json = "{\"NumeroResolucion\":0,\"UnidadSII\":\"\","
                 + "\"FechaResolucion\":\"\",\"Ejecutivo\":\"\",\"Hora\":\"\"}";
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", json)
                 .archivo("fileEnvio", "envio.xml", sobreXml);
         HttpRequest peticion = peticionMultipart(configuracion.urlVentas(),
@@ -234,7 +234,7 @@ public class ClienteSimpleApi {
                 + "\"Password\":\"" + escaparJson(clavePfx) + "\","
                 + "\"RutEmpresa\":\"" + escaparJson(rutEmisor) + "\","
                 + "\"Ambiente\":" + ambiente() + "}";
-        Multipart cuerpo = new Multipart()
+        Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", json)
                 .archivo("files", "certificado.pfx", certificadoPfx);
         String ruta = "/api/folios/get/" + tipoDte + "/" + cantidad;
@@ -310,20 +310,33 @@ public class ClienteSimpleApi {
 
     private HttpRequest peticionMultipart(String host, String ruta, Multipart cuerpo,
                                           Duration espera) {
-        String limite = "----Enfoca" + UUID.randomUUID().toString().replace("-", "");
-        byte[] contenido = cuerpo.construir(limite);
+        byte[] contenido = cuerpo.construir();
         return HttpRequest.newBuilder()
                 .uri(URI.create(host + ruta))
                 .timeout(espera)
                 .header("Authorization", configuracion.apiKey())
-                .header("Content-Type", "multipart/form-data; boundary=" + limite)
+                .header("Content-Type", "multipart/form-data; boundary=" + cuerpo.limite())
                 .POST(HttpRequest.BodyPublishers.ofByteArray(contenido))
                 .build();
+    }
+
+    /** Boundary unico por peticion: evita colisiones con el contenido. */
+    private static String nuevoLimite() {
+        return "----Enfoca" + UUID.randomUUID().toString().replace("-", "");
     }
 
     /** Constructor de multipart/form-data sin dependencias externas. */
     private static final class Multipart {
         private final ByteArrayOutputStream salida = new ByteArrayOutputStream();
+        private final String limite;
+
+        Multipart(String limite) {
+            this.limite = limite;
+        }
+
+        String limite() {
+            return limite;
+        }
 
         Multipart campo(String nombre, String valor) {
             return parte(nombre, null, valor.getBytes(StandardCharsets.UTF_8));
@@ -335,7 +348,7 @@ public class ClienteSimpleApi {
 
         private Multipart parte(String nombre, String nombreArchivo, byte[] contenido) {
             try {
-                salida.write(("--LIMITE\r\n").getBytes(StandardCharsets.UTF_8));
+                salida.write(("--" + limite + "\r\n").getBytes(StandardCharsets.UTF_8));
                 if (nombreArchivo == null) {
                     salida.write(("Content-Disposition: form-data; name=\"" + nombre + "\"\r\n\r\n")
                             .getBytes(StandardCharsets.UTF_8));
@@ -353,16 +366,18 @@ public class ClienteSimpleApi {
             return this;
         }
 
-        byte[] construir(String limite) {
+        /**
+         * Cierra el cuerpo. El boundary se escribe directo en cada parte: no se
+         * sustituye despues sobre el payload completo, porque eso corromperia
+         * los binarios (certificado, CAF, XML) que contuvieran la cadena.
+         */
+        byte[] construir() {
             try {
-                salida.write(("--LIMITE--\r\n").getBytes(StandardCharsets.UTF_8));
+                salida.write(("--" + limite + "--\r\n").getBytes(StandardCharsets.UTF_8));
             } catch (java.io.IOException ex) {
                 throw new IllegalStateException("No fue posible cerrar la peticion", ex);
             }
-            byte[] crudo = salida.toByteArray();
-            String texto = new String(crudo, StandardCharsets.ISO_8859_1)
-                    .replace("LIMITE", limite);
-            return texto.getBytes(StandardCharsets.ISO_8859_1);
+            return salida.toByteArray();
         }
     }
 

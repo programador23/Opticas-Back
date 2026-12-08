@@ -38,17 +38,20 @@ public class ControladorDte {
     private final ServicioCertificados servicioCertificados;
     private final ServicioFolios servicioFolios;
     private final ServicioDte servicioDte;
+    private final ServicioPruebaBoleta servicioPruebaBoleta;
     private final ContextoOptica contextoOptica;
 
     public ControladorDte(ServicioTributario servicioTributario,
                           ServicioCertificados servicioCertificados,
                           ServicioFolios servicioFolios,
                           ServicioDte servicioDte,
+                          ServicioPruebaBoleta servicioPruebaBoleta,
                           ContextoOptica contextoOptica) {
         this.servicioTributario = servicioTributario;
         this.servicioCertificados = servicioCertificados;
         this.servicioFolios = servicioFolios;
         this.servicioDte = servicioDte;
+        this.servicioPruebaBoleta = servicioPruebaBoleta;
         this.contextoOptica = contextoOptica;
     }
 
@@ -109,6 +112,16 @@ public class ControladorDte {
         servicioFolios.descargarDelSii(opticaId, DocumentoTributario.BOLETA_ELECTRONICA,
                 cantidad);
         return servicioTributario.estado(opticaId);
+    }
+
+    /**
+     * Emite una boleta de prueba. Es el ultimo paso antes de habilitar la
+     * emision real: si el SII la acepta, la optica queda verificada.
+     */
+    @PostMapping("/mi-optica/prueba")
+    public EstadoTributarioDto probarEmision() {
+        contextoOptica.exigirAdmin();
+        return servicioPruebaBoleta.ejecutar(contextoOptica.opticaId());
     }
 
     /**

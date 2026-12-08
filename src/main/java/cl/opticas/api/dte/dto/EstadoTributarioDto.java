@@ -28,13 +28,21 @@ public record EstadoTributarioDto(
             String comuna,
             boolean boletasCertificadas,
             boolean boletasHabilitadas,
+            boolean boletasVerificadas,
+            LocalDateTime verificadoEn,
+            Long pruebaFolio,
+            String pruebaEstado,
+            String pruebaMensaje,
             LocalDateTime certificadoEn
     ) {
         public static Datos de(DatosTributarios d) {
             if (d == null) return null;
             return new Datos(d.getRazonSocial(), d.getGiroSii(), d.getActeco(),
                     d.getCodigoSucursal(), d.getDireccion(), d.getComuna(),
-                    d.isBoletasCertificadas(), d.isBoletasHabilitadas(), d.getCertificadoEn());
+                    d.isBoletasCertificadas(), d.isBoletasHabilitadas(),
+                    d.isBoletasVerificadas(), d.getVerificadoEn(),
+                    d.getPruebaFolio(), d.getPruebaEstado(), d.getPruebaMensaje(),
+                    d.getCertificadoEn());
         }
     }
 

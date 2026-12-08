@@ -51,6 +51,28 @@ public class DatosTributarios {
     @Column(name = "boletas_habilitadas", nullable = false)
     private boolean boletasHabilitadas;
 
+    /**
+     * La optica ya emitio una boleta de prueba y el SII la acepto. Es el unico
+     * requisito que autoriza la emision real: el interruptor solo declara la
+     * intencion de usar boletas.
+     */
+    @Column(name = "boletas_verificadas", nullable = false)
+    private boolean boletasVerificadas;
+
+    @Column(name = "verificado_en")
+    private LocalDateTime verificadoEn;
+
+    /** Folio de la ultima boleta de prueba, para trazabilidad. */
+    @Column(name = "prueba_folio")
+    private Long pruebaFolio;
+
+    /** PENDIENTE, ACEPTADO o RECHAZADO. */
+    @Column(name = "prueba_estado", length = 20)
+    private String pruebaEstado;
+
+    @Column(name = "prueba_mensaje", length = 500)
+    private String pruebaMensaje;
+
     @Column(name = "certificado_en")
     private LocalDateTime certificadoEn;
 
@@ -127,6 +149,46 @@ public class DatosTributarios {
 
     public void setBoletasHabilitadas(boolean boletasHabilitadas) {
         this.boletasHabilitadas = boletasHabilitadas;
+    }
+
+    public boolean isBoletasVerificadas() {
+        return boletasVerificadas;
+    }
+
+    public void setBoletasVerificadas(boolean boletasVerificadas) {
+        this.boletasVerificadas = boletasVerificadas;
+    }
+
+    public LocalDateTime getVerificadoEn() {
+        return verificadoEn;
+    }
+
+    public void setVerificadoEn(LocalDateTime verificadoEn) {
+        this.verificadoEn = verificadoEn;
+    }
+
+    public Long getPruebaFolio() {
+        return pruebaFolio;
+    }
+
+    public void setPruebaFolio(Long pruebaFolio) {
+        this.pruebaFolio = pruebaFolio;
+    }
+
+    public String getPruebaEstado() {
+        return pruebaEstado;
+    }
+
+    public void setPruebaEstado(String pruebaEstado) {
+        this.pruebaEstado = pruebaEstado;
+    }
+
+    public String getPruebaMensaje() {
+        return pruebaMensaje;
+    }
+
+    public void setPruebaMensaje(String pruebaMensaje) {
+        this.pruebaMensaje = pruebaMensaje;
     }
 
     public LocalDateTime getCertificadoEn() {

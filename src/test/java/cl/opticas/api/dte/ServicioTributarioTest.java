@@ -41,6 +41,7 @@ class ServicioTributarioTest {
         d.setDireccion("Av. Siempre Viva 123");
         d.setComuna("Santiago");
         d.setBoletasHabilitadas(true);
+        d.setBoletasVerificadas(true);
         return d;
     }
 
@@ -147,6 +148,22 @@ class ServicioTributarioTest {
         assertThat(estado.puedeEmitir()).isTrue();
         assertThat(estado.motivo()).isNull();
         assertThat(estado.folios().disponibles()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("Sin la prueba de emision la optica no puede emitir")
+    void exigePruebaDeEmision() {
+        DatosTributarios sinPrueba = datos();
+        sinPrueba.setBoletasVerificadas(false);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(sinPrueba));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("prueba de emision");
     }
 
     @Test

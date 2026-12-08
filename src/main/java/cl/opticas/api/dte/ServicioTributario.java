@@ -90,6 +90,13 @@ public class ServicioTributario {
         if (folios.disponibles() <= 0) {
             return "No quedan folios disponibles. Descargue un nuevo CAF del SII";
         }
+        // El interruptor solo declara la intencion. Para emitir de verdad hace
+        // falta una boleta de prueba aceptada por el SII: sin ella se consumen
+        // folios reales que el SII rechazaria.
+        if (!datos.isBoletasVerificadas()) {
+            return "Falta la prueba de emision. Genere una boleta de prueba y "
+                    + "confirme que el SII la acepta";
+        }
         return null;
     }
 
