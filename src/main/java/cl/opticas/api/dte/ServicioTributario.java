@@ -3,6 +3,7 @@ package cl.opticas.api.dte;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.dte.dto.EstadoTributarioDto;
 import cl.opticas.api.dte.dto.SolicitudDatosTributarios;
+import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,17 +26,20 @@ public class ServicioTributario {
     private final FolioCafRepositorio folioRepositorio;
     private final ServicioCertificados servicioCertificados;
     private final ConfiguracionSimpleApi simpleApi;
+    private final ServicioSuscripciones servicioSuscripciones;
 
     public ServicioTributario(DatosTributariosRepositorio datosRepositorio,
                               CertificadoEmisorRepositorio certificadoRepositorio,
                               FolioCafRepositorio folioRepositorio,
                               ServicioCertificados servicioCertificados,
-                              ConfiguracionSimpleApi simpleApi) {
+                              ConfiguracionSimpleApi simpleApi,
+                              ServicioSuscripciones servicioSuscripciones) {
         this.datosRepositorio = datosRepositorio;
         this.certificadoRepositorio = certificadoRepositorio;
         this.folioRepositorio = folioRepositorio;
         this.servicioCertificados = servicioCertificados;
         this.simpleApi = simpleApi;
+        this.servicioSuscripciones = servicioSuscripciones;
     }
 
     @Transactional(readOnly = true)
@@ -55,24 +59,33 @@ public class ServicioTributario {
                         folios.get(0).getFolioActual(),
                         ServicioFolios.UMBRAL_AVISO);
 
-        String motivo = motivoBloqueo(datos, certificado, resumenFolios);
+        String motivo = motivoBloqueo(opticaId, datos, certificado, resumenFolios);
         return new EstadoTributarioDto(
                 datos != null && certificado != null,
                 motivo == null,
                 motivo,
                 EstadoTributarioDto.Datos.de(datos),
                 EstadoTributarioDto.Certificado.de(certificado),
-                resumenFolios);
+                resumenFolios,
+                servicioSuscripciones.tienePlanPagado(opticaId));
     }
 
     /**
      * Devuelve el motivo por el que no se puede emitir, o nulo si esta todo
      * listo. El orden importa: primero lo que el usuario debe configurar.
      */
-    private String motivoBloqueo(DatosTributarios datos, CertificadoEmisor certificado,
+    private String motivoBloqueo(Long opticaId, DatosTributarios datos,
+                                 CertificadoEmisor certificado,
                                  EstadoTributarioDto.Folios folios) {
         if (!simpleApi.configurado()) {
             return "La emision de boletas no esta habilitada en la plataforma";
+        }
+        // La facturacion electronica tiene costo por uso (folios del SII y
+        // cuota de SimpleAPI), asi que no se habilita durante la prueba
+        // gratuita de 14 dias: solo con un plan pagado vigente.
+        if (!servicioSuscripciones.tienePlanPagado(opticaId)) {
+            return "Las boletas electronicas requieren un plan activo. "
+                    + "La prueba gratuita no incluye facturacion electronica";
         }
         if (datos == null) {
             return "Faltan los datos tributarios de la optica";
@@ -131,6 +144,12 @@ public class ServicioTributario {
         return datosRepositorio.findById(opticaId)
                 .orElseThrow(() -> ApiException.solicitudInvalida(
                         "Configure los datos tributarios antes de emitir boletas"));
+    }
+
+    /** Datos tributarios configurados, o nulo si la optica aun no los cargo. */
+    @Transactional(readOnly = true)
+    public DatosTributarios datosDe(Long opticaId) {
+        return datosRepositorio.findById(opticaId).orElse(null);
     }
 
     @Transactional(readOnly = true)

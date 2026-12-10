@@ -189,6 +189,23 @@ public class ServicioSuscripciones {
                 .orElse(false);
     }
 
+        /**
+         * Indica si la optica tiene un plan <b>pagado</b> vigente.
+         *
+         * <p>Es mas estricto que {@link #puedeOperar}: la prueba de 14 dias permite
+         * usar el sistema, pero no habilita las funciones que tienen costo por uso
+         * ante terceros. La facturacion electronica consume folios y cuota de
+         * SimpleAPI, y una optica que nunca paga los consumiria gratis durante toda
+         * la prueba.
+         */
+        @Transactional(readOnly = true)
+        public boolean tienePlanPagado(Long opticaId) {
+            return suscripcionRepositorio
+                    .findByOpticaIdAndEstadoIn(opticaId, List.of(EstadoSuscripcion.ACTIVA))
+                    .map(suscripcion -> suscripcion.vigente(LocalDate.now()))
+                    .orElse(false);
+        }
+
     /** Todas las suscripciones, con filtros opcionales por estado y optica. */
     @Transactional(readOnly = true)
     public List<SuscripcionDto> listarTodas(String estado, Long opticaId) {

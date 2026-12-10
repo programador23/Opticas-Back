@@ -19,11 +19,11 @@ import java.util.UUID;
  *
  * <p>El flujo real tiene tres pasos, no uno:
  * <ol>
- *   <li>{@code POST /api/v1/dte/generar} Ã¢â‚¬â€ recibe el JSON del documento, el
+ *   <li>{@code POST /api/v1/dte/generar} - recibe el JSON del documento, el
  *       .pfx y el CAF; devuelve el XML del DTE ya timbrado y firmado.</li>
- *   <li>{@code POST /api/v1/envio/generar} Ã¢â‚¬â€ arma el sobre EnvioBOLETA con el
+ *   <li>{@code POST /api/v1/envio/generar} - arma el sobre EnvioBOLETA con el
  *       XML anterior.</li>
- *   <li>{@code POST /api/v1/envio/enviar} Ã¢â‚¬â€ sube el sobre al SII y devuelve el
+ *   <li>{@code POST /api/v1/envio/enviar} - sube el sobre al SII y devuelve el
  *       track id para consultar el estado.</li>
  * </ol>
  *
@@ -287,9 +287,12 @@ public class ClienteSimpleApi {
     private Respuesta post(String host, String ruta, Multipart cuerpo, Duration espera) {
         HttpRequest peticion = peticionMultipart(host, ruta, cuerpo, espera);
         try {
-            HttpResponse<String> respuesta = http.send(peticion,
-                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            return new Respuesta(respuesta.statusCode(), respuesta.body());
+                // Se lee como bytes y no como texto: el XML del SII declara
+                // ISO-8859-1 y leerlo con UTF-8 corrompe la ñ y las tildes del
+                // nombre o el giro, que despues van dentro del timbre firmado.
+                HttpResponse<byte[]> respuesta = http.send(peticion,
+                        HttpResponse.BodyHandlers.ofByteArray());
+                return new Respuesta(respuesta.statusCode(), decodificar(respuesta.body()));
         } catch (java.net.http.HttpTimeoutException ex) {
             registro.warn("SimpleAPI no respondio en {}: {}", espera, ruta);
             throw ApiException.conflicto(
@@ -303,6 +306,83 @@ public class ClienteSimpleApi {
                     "No fue posible comunicarse con el servicio de boletas. Reintente.");
         }
     }
+
+        /**
+         * Codifica un XML con el charset que el propio documento declara.
+         *
+         * <p>El SII entrega los XML en ISO-8859-1 y lo declara en el prologo. Si se
+         * guardaran sus bytes como UTF-8, el archivo pasaria a estar en desacuerdo
+         * con su propia declaracion: al volver a leerlo el TED saldria con los
+         * caracteres no ASCII duplicados y el timbre impreso no verificaria.
+         *
+         * @see #decodificar(byte[])
+         */
+            public static byte[] codificar(String xml) {
+            if (xml == null) {
+                return new byte[0];
+            }
+            String declarado = charsetDeclarado(xml);
+            if (declarado == null) {
+                return xml.getBytes(StandardCharsets.UTF_8);
+            }
+            try {
+                return xml.getBytes(java.nio.charset.Charset.forName(declarado));
+            } catch (RuntimeException ex) {
+                return xml.getBytes(StandardCharsets.ISO_8859_1);
+            }
+            }
+
+            /**
+         * Decodifica el cuerpo respetando el charset que declara.
+         *
+         * <p>El SII entrega los XML en ISO-8859-1 y lo declara en el prologo. Si se
+         * ignorara esa declaracion, cada caracter no ASCII quedaria mal: la ñ del
+         * giro se convertiria en dos caracteres y el TED impreso dejaria de calzar
+         * con el que el SII firmo. El JSON de las respuestas si viaja en UTF-8.
+         */
+        static String decodificar(byte[] cuerpo) {
+            if (cuerpo == null || cuerpo.length == 0) {
+                return "";
+            }
+            String declarado = charsetDeclarado(new String(cuerpo, StandardCharsets.ISO_8859_1));
+            if (declarado == null) {
+                return new String(cuerpo, StandardCharsets.UTF_8);
+            }
+            try {
+                return new String(cuerpo, java.nio.charset.Charset.forName(declarado));
+            } catch (RuntimeException ex) {
+                // Charset desconocido: ISO-8859-1 nunca falla al decodificar.
+                return new String(cuerpo, StandardCharsets.ISO_8859_1);
+            }
+        }
+
+        /** Lee {@code encoding="..."} del prologo XML, o nulo si no es XML. */
+        private static String charsetDeclarado(String texto) {
+            if (!texto.startsWith("<?xml")) {
+                return null;
+            }
+            int fin = texto.indexOf("?>");
+            if (fin < 0) {
+                return null;
+            }
+            String prologo = texto.substring(0, fin);
+            int posicion = prologo.indexOf("encoding=");
+            if (posicion < 0) {
+                return null;
+            }
+            int comilla = prologo.indexOf('"', posicion);
+            if (comilla < 0) {
+                comilla = prologo.indexOf('\'', posicion);
+            }
+            if (comilla < 0) {
+                return null;
+            }
+            int cierre = prologo.indexOf(prologo.charAt(comilla), comilla + 1);
+            if (cierre < 0) {
+                return null;
+            }
+            return prologo.substring(comilla + 1, cierre).trim();
+        }
 
     private HttpRequest peticionMultipart(String host, String ruta, Multipart cuerpo,
                                           Duration espera) {

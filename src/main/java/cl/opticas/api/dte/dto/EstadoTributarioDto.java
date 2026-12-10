@@ -16,7 +16,9 @@ public record EstadoTributarioDto(
         String motivo,
         Datos datos,
         Certificado certificado,
-        Folios folios
+        Folios folios,
+        /** Hay un plan pagado vigente: la prueba gratuita no habilita boletas. */
+        boolean planPagado
 ) {
 
     public record Datos(

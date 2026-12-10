@@ -7,7 +7,7 @@ import cl.opticas.api.dte.dto.EstadoTributarioDto;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 
 /**
@@ -37,19 +37,22 @@ public class ServicioPruebaBoleta {
     private final ServicioFolios servicioFolios;
     private final ServicioTributario servicioTributario;
     private final ClienteSimpleApi clienteSimpleApi;
+    private final DocumentoTributarioRepositorio documentoRepositorio;
 
     public ServicioPruebaBoleta(DatosTributariosRepositorio datosRepositorio,
                                 OpticaRepositorio opticaRepositorio,
                                 ServicioCertificados servicioCertificados,
                                 ServicioFolios servicioFolios,
                                 ServicioTributario servicioTributario,
-                                ClienteSimpleApi clienteSimpleApi) {
+                                ClienteSimpleApi clienteSimpleApi,
+                                DocumentoTributarioRepositorio documentoRepositorio) {
         this.datosRepositorio = datosRepositorio;
         this.opticaRepositorio = opticaRepositorio;
         this.servicioCertificados = servicioCertificados;
         this.servicioFolios = servicioFolios;
         this.servicioTributario = servicioTributario;
         this.clienteSimpleApi = clienteSimpleApi;
+        this.documentoRepositorio = documentoRepositorio;
     }
 
     /**
@@ -113,16 +116,35 @@ public class ServicioPruebaBoleta {
 
             String jsonSobre = construirJsonSobre(optica, datos, clave);
             String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
-                    xmlDte.getBytes(StandardCharsets.UTF_8));
+                    ClienteSimpleApi.codificar(xmlDte));
 
             String trackId = clienteSimpleApi.enviarAlSii(certificado,
                     optica.getRutEmpresa(), clave,
-                    sobre.getBytes(StandardCharsets.UTF_8));
+                    ClienteSimpleApi.codificar(sobre));
 
-            datos.setPruebaEstado("ACEPTADO");
-            datos.setPruebaMensaje("Track " + trackId + ": el SII recibio la boleta de prueba");
-            datos.setBoletasVerificadas(true);
-            datos.setVerificadoEn(LocalDateTime.now());
+            // Un track id solo dice que el SII recibio el sobre, no que acepto
+            // el documento. Se consulta el estado hasta obtener un veredicto:
+            // marcar la optica como verificada con el puro track id habilitaba
+            // la emision real aunque el SII hubiera rechazado la prueba.
+            prueba.setTrackId(trackId);
+            String veredicto = esperarVeredicto(optica, prueba, certificado, clave);
+            datos.setPruebaFolio(folio);
+
+            if ("DOK".equals(veredicto)) {
+                prueba.setEstado("ACEPTADO");
+                datos.setPruebaEstado("ACEPTADO");
+                datos.setPruebaMensaje("El SII acepto la boleta de prueba. Track " + trackId);
+                datos.setBoletasVerificadas(true);
+                datos.setVerificadoEn(LocalDateTime.now());
+            } else {
+                prueba.setEstado("RECHAZADO");
+                datos.setPruebaEstado("RECHAZADO");
+                datos.setPruebaMensaje("El SII no acepto la prueba (estado " + veredicto
+                        + "). Track " + trackId);
+                datos.setBoletasVerificadas(false);
+                datos.setVerificadoEn(null);
+            }
+            documentoRepositorio.save(prueba);
         } catch (RuntimeException ex) {
             // La prueba fallo: se deja constancia y la optica sigue sin poder
             // emitir. El folio consumido no se recupera, pero queda registrado.
@@ -137,7 +159,14 @@ public class ServicioPruebaBoleta {
         return servicioTributario.estado(opticaId);
     }
 
-    /** JSON del DTE de prueba: mismo formato que la emision real. */
+    /**
+     * JSON del DTE de prueba: mismo formato que la emision real.
+     *
+     * <p>Los montos del detalle van a neto, igual que en
+     * {@link ServicioDte}: el SII cuadra {@code MontoItem} contra
+     * {@code MontoNeto}. Enviar el total con IVA hacia que rechazara la prueba
+     * por inconsistencia de totales.
+     */
     private String construirJsonPrueba(Optica optica, DatosTributarios datos,
                                        DocumentoTributario documento, String clavePfx) {
         StringBuilder json = new StringBuilder();
@@ -156,7 +185,14 @@ public class ServicioPruebaBoleta {
         json.append("\"GiroBoleta\":\"").append(escaparJson(datos.getGiroSii())).append("\",");
         json.append("\"DireccionOrigen\":\"").append(escaparJson(datos.getDireccion()))
                 .append("\",");
-        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"},");
+        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"");
+        if (datos.getActeco() != null && datos.getActeco() > 0) {
+            json.append(",\"Acteco\":").append(datos.getActeco());
+        }
+        if (datos.getCodigoSucursal() != null) {
+            json.append(",\"Sucursal\":").append(datos.getCodigoSucursal());
+        }
+        json.append("},");
         json.append("\"Receptor\":{");
         json.append("\"Rut\":\"").append(escaparJson(documento.getReceptorRut())).append("\",");
         json.append("\"RazonSocial\":\"").append(escaparJson(documento.getReceptorNombre()))
@@ -172,10 +208,10 @@ public class ServicioPruebaBoleta {
         json.append("\"Descripcion\":\"").append(escaparJson("Boleta de prueba")).append("\",");
         json.append("\"Cantidad\":1.0,");
         json.append("\"UnidadMedida\":\"un\",");
-        json.append("\"Precio\":").append(documento.getTotalClp()).append(".0,");
+        json.append("\"Precio\":").append(documento.getNetoClp()).append(".0,");
         json.append("\"Descuento\":0,");
         json.append("\"Recargo\":0,");
-        json.append("\"MontoItem\":").append(documento.getTotalClp());
+        json.append("\"MontoItem\":").append(documento.getNetoClp());
         json.append("}]},");
         json.append("\"Certificado\":{");
         json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
@@ -183,16 +219,56 @@ public class ServicioPruebaBoleta {
         return json.toString();
     }
 
+    /** JSON que SimpleAPI espera en {@code /api/v1/envio/generar}. */
     private String construirJsonSobre(Optica optica, DatosTributarios datos, String clavePfx) {
         return "{\"Certificado\":{"
                 + "\"Password\":\"" + escaparJson(clavePfx) + "\","
                 + "\"Rut\":\"" + escaparJson(optica.getRutEmpresa()) + "\"},"
                 + "\"Caratula\":{"
                 + "\"RutEmisor\":\"" + escaparJson(optica.getRutEmpresa()) + "\","
-                + "\"RutReceptor\":\"" + RUT_PRUEBA + "\","
-                + "\"FchResol\":\"" + escaparJson(datos.getGiroSii()) + "\","
-                + "\"NroResol\":0,"
-                + "\"TmstFirmaEnvio\":\"" + LocalDateTime.now() + "\"}}";
+                // El SII solo recibe envios de boleta a este RUT fijo.
+                + "\"RutReceptor\":\"60803000-K\","
+                + "\"FechaResolucion\":\"" + LocalDate.now() + "\","
+                + "\"NumeroResolucion\":0}}";
+    }
+
+    /**
+     * Consulta el estado del envio hasta obtener un veredicto del SII.
+     *
+     * <p>La consulta es asincrona: justo despues del envio el SII suele
+     * responder EPR ("en proceso"). Se reintenta unas pocas veces con espera
+     * creciente; si sigue sin veredicto se devuelve el ultimo estado y la optica
+     * queda sin verificar, que es el resultado seguro.
+     *
+     * @return DOK si el SII acepto, o el ultimo estado conocido
+     */
+    private String esperarVeredicto(Optica optica, DocumentoTributario prueba,
+                                    byte[] certificado, String clave) {
+        String ultimo = "EPR";
+        // El SII resuelve una boleta en segundos, pero no siempre en el primer
+        // intento. Tres consultas cubren la demora normal sin colgar la
+        // peticion del usuario mas de lo razonable.
+        int[] esperas = {0, 2000, 4000};
+        for (int intento = 0; intento < esperas.length; intento++) {
+            if (esperas[intento] > 0) {
+                try {
+                    Thread.sleep(esperas[intento]);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                    return ultimo;
+                }
+            }
+            ClienteSimpleApi.EstadoEnvio estado = clienteSimpleApi.consultarEstado(
+                    optica.getRutEmpresa(), prueba.getReceptorRut(), prueba.getFolio(),
+                    prueba.getTotalClp(), prueba.getEmitidoEn().toLocalDate().toString(),
+                    prueba.getTipoDte(), certificado, optica.getRutEmpresa(), clave);
+            ultimo = estado.estado() == null ? "DESCONOCIDO" : estado.estado().toUpperCase();
+            prueba.setRespuestaSii(estado.detalle());
+            if (!"EPR".equals(ultimo) && !"DESCONOCIDO".equals(ultimo)) {
+                return ultimo;
+            }
+        }
+        return ultimo;
     }
 
     private static String escaparJson(String valor) {

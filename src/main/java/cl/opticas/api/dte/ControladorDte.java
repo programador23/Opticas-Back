@@ -185,6 +185,33 @@ public class ControladorDte {
     }
 
     /**
+     * Vista previa del ticket para la pantalla de Ajustes.
+     *
+     * <p>Devuelve la misma imagen que se manda a la termica, armada con datos de
+     * ejemplo. No consume folios ni emite nada: sirve para que el usuario vea
+     * como queda su boleta antes de la primera venta.
+     *
+     * @param timbre {@code true} para la boleta electronica (con timbre),
+     *               {@code false} para el comprobante no fiscal
+     */
+    @GetMapping("/mi-optica/ticket.png")
+    public ResponseEntity<byte[]> vistaPreviaTicket(
+            @RequestParam(name = "timbre", defaultValue = "true") boolean timbre) {
+        contextoOptica.exigirMostrador();
+        byte[] contenido = servicioDte.vistaPreviaTicket(contextoOptica.opticaId(), timbre);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.IMAGE_PNG);
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename(timbre ? "boleta-ejemplo.png" : "comprobante-ejemplo.png",
+                        StandardCharsets.UTF_8)
+                .build());
+        // El ejemplo se rearma si cambian los datos del emisor o el pie, asi que
+        // no se puede cachear.
+        headers.setCacheControl(CacheControl.noStore());
+        return ResponseEntity.ok().headers(headers).body(contenido);
+    }
+
+    /**
      * Ticket de la venta como imagen monocroma de 72 mm, lista para la termica.
      *
      * <p>Se arma en el servidor y no en el navegador porque el timbre

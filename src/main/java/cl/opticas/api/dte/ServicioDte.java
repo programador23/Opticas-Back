@@ -4,10 +4,12 @@ import cl.opticas.api.clientes.Cliente;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.comun.ApiException;
 import cl.opticas.api.comun.EstadoOrden;
+import cl.opticas.api.comun.MedioPago;
 import cl.opticas.api.dte.dto.DocumentoDto;
 import cl.opticas.api.opticas.Optica;
 import cl.opticas.api.opticas.OpticaRepositorio;
 import cl.opticas.api.ordenes.Orden;
+import cl.opticas.api.ordenes.OrdenItem;
 import cl.opticas.api.ordenes.OrdenRepositorio;
 import cl.opticas.api.ordenes.Pago;
 import cl.opticas.api.ordenes.PagoRepositorio;
@@ -21,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Emision de boletas electronicas.
@@ -37,6 +40,9 @@ public class ServicioDte {
 
     /** Tasa de IVA vigente en Chile. */
     static final double TASA_IVA = 0.19;
+
+    /** Total de la venta de ejemplo en la vista previa del ticket. */
+    private static final long TOTAL_MUESTRA = 99900L;
 
     private final DocumentoTributarioRepositorio documentoRepositorio;
     private final OrdenRepositorio ordenRepositorio;
@@ -158,18 +164,18 @@ public class ServicioDte {
         // Paso 1: SimpleAPI timbra y firma el DTE.
         String jsonDte = construirJsonDte(optica, datos, documento, cliente, clave);
         String xmlDte = clienteSimpleApi.generarDte(jsonDte, certificado, caf);
-        documento.setXmlDte(xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        documento.setXmlDte(ClienteSimpleApi.codificar(xmlDte));
 
         // Paso 2: se arma el sobre EnvioBOLETA.
         String jsonSobre = construirJsonSobre(optica, datos, clave);
         String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
-                xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ClienteSimpleApi.codificar(xmlDte));
         // Se guarda: SimpleAPI arma el PDF desde el sobre, no desde el DTE.
-        documento.setXmlSobre(sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        documento.setXmlSobre(ClienteSimpleApi.codificar(sobre));
 
         // Paso 3: se envia al SII.
         String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
-                clave, sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                clave, ClienteSimpleApi.codificar(sobre));
         documento.setTrackId(trackId);
         documento.setEstado("ENVIADO");
 
@@ -204,7 +210,16 @@ public class ServicioDte {
         json.append("\"GiroBoleta\":\"").append(escaparJson(datos.getGiroSii())).append("\",");
         json.append("\"DireccionOrigen\":\"").append(escaparJson(datos.getDireccion()))
                 .append("\",");
-        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"},");
+        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"");
+        // El SII exige el codigo de actividad economica del emisor. Sin el, el
+        // documento se rechaza por datos del emisor incompletos.
+        if (datos.getActeco() != null && datos.getActeco() > 0) {
+            json.append(",\"Acteco\":").append(datos.getActeco());
+        }
+        if (datos.getCodigoSucursal() != null) {
+            json.append(",\"Sucursal\":").append(datos.getCodigoSucursal());
+        }
+        json.append("},");
         json.append("\"Receptor\":{");
         json.append("\"Rut\":\"").append(escaparJson(documento.getReceptorRut())).append("\",");
         json.append("\"RazonSocial\":\"").append(escaparJson(documento.getReceptorNombre()))
@@ -219,22 +234,85 @@ public class ServicioDte {
         json.append("\"IVA\":").append(documento.getIvaClp()).append(",");
         json.append("\"MontoTotal\":").append(documento.getTotalClp()).append("}");
         json.append("},");
-        json.append("\"Detalles\":[{");
-        json.append("\"IndicadorExento\":0,");
-        json.append("\"Nombre\":\"").append(escaparJson("Servicios opticos")).append("\",");
-        json.append("\"Descripcion\":\"").append(escaparJson("Orden NÃ‚Â° "
-                + documento.getOrdenId())).append("\",");
-        json.append("\"Cantidad\":1.0,");
-        json.append("\"UnidadMedida\":\"un\",");
-        json.append("\"Precio\":").append(documento.getTotalClp()).append(".0,");
-        json.append("\"Descuento\":0,");
-        json.append("\"Recargo\":0,");
-        json.append("\"MontoItem\":").append(documento.getTotalClp());
-        json.append("}]},");
+        json.append("\"Detalles\":[").append(detallesDte(documento)).append("]},");
         json.append("\"Certificado\":{");
         json.append("\"Rut\":\"").append(escaparJson(optica.getRutEmpresa())).append("\",");
         json.append("\"Password\":\"").append(escaparJson(clavePfx)).append("\"}}");
         return json.toString();
+    }
+
+    /**
+     * Detalles del DTE.
+     *
+     * <p>El SII exige que la suma de {@code MontoItem} cuadre con
+     * {@code MontoNeto} y que {@code Precio} sea el valor <b>neto</b> unitario.
+     * Se enviaba el total con IVA en ambos campos, asi que el SII recibia un
+     * documento cuyos totales no cuadraban con las lineas: rechazo por
+     * consistencia.
+     *
+     * <p>Una boleta sin detalle tambien se rechaza, porque el receptor tiene
+     * derecho a saber que compro. Se envian los items reales de la orden. El
+     * neto se reparte proporcionalmente, y la ultima linea absorbe el redondeo
+     * para que la suma sea exacta.
+     */
+    private String detallesDte(DocumentoTributario documento) {
+        List<OrdenItem> items = documento.getOrdenId() == null
+                ? List.of()
+                : ordenRepositorio.findById(documento.getOrdenId())
+                        .map(Orden::getItems).orElse(List.of());
+
+        StringBuilder json = new StringBuilder();
+        if (items.isEmpty()) {
+            json.append(detalle("Servicios opticos",
+                    "Orden N\u00b0 " + documento.getOrdenId(), 1,
+                    documento.getNetoClp()));
+            return json.toString();
+        }
+
+        long totalClp = items.stream().mapToLong(OrdenItem::subtotal).sum();
+        long netoAsignado = 0;
+        for (int i = 0; i < items.size(); i++) {
+            OrdenItem item = items.get(i);
+            // El neto del DTE se reparte segun el peso de cada linea en el total
+            // de la orden. La ultima linea toma lo que falte, para que la suma
+            // de los detalles sea exactamente el neto del encabezado.
+            long neto = i == items.size() - 1
+                    ? documento.getNetoClp() - netoAsignado
+                    : Math.round((double) item.subtotal() / totalClp * documento.getNetoClp());
+            netoAsignado += neto;
+
+            if (i > 0) {
+                json.append(',');
+            }
+            json.append(detalle(item.getDescripcion(), "Venta de articulos opticos",
+                    item.getCantidad(), neto));
+        }
+        return json.toString();
+    }
+
+    /**
+     * Una linea de detalle.
+     *
+     * <p>{@code Precio} es el neto unitario y {@code MontoItem} el neto de la
+     * linea: los dos sin IVA, que es como el SII los espera.
+     */
+    private String detalle(String nombre, String descripcion, int cantidad, long netoLinea) {
+        double precio = cantidad <= 1 ? netoLinea : (double) netoLinea / cantidad;
+        return "{\"IndicadorExento\":0,"
+                + "\"Nombre\":\"" + escaparJson(recortar(nombre, 80)) + "\","
+                + "\"Descripcion\":\"" + escaparJson(recortar(descripcion, 1000)) + "\","
+                + "\"Cantidad\":" + cantidad + ".0,"
+                + "\"UnidadMedida\":\"un\","
+                + "\"Precio\":" + String.format(Locale.ROOT, "%.2f", precio) + ","
+                + "\"Descuento\":0,"
+                + "\"Recargo\":0,"
+                + "\"MontoItem\":" + netoLinea + "}";
+    }
+
+    /** El SII rechaza un detalle con el nombre o la descripcion desmedidos. */
+    private static String recortar(String texto, int maximo) {
+        String limpio = texto == null ? "" : texto.trim();
+        return limpio.length() <= maximo ? limpio : limpio.substring(0, maximo);
     }
 
     /** JSON que SimpleAPI espera en {@code /api/v1/envio/generar}. */
@@ -325,15 +403,15 @@ public class ServicioDte {
 
         String jsonDte = construirJsonNotaCredito(optica, datos, nota, original, clave);
         String xmlDte = clienteSimpleApi.generarDte(jsonDte, certificado, caf);
-        nota.setXmlDte(xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        nota.setXmlDte(ClienteSimpleApi.codificar(xmlDte));
 
         String jsonSobre = construirJsonSobre(optica, datos, clave);
         String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
-                xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        nota.setXmlSobre(sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ClienteSimpleApi.codificar(xmlDte));
+        nota.setXmlSobre(ClienteSimpleApi.codificar(sobre));
 
         String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
-                clave, sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                clave, ClienteSimpleApi.codificar(sobre));
         nota.setTrackId(trackId);
         nota.setEstado("ENVIADO");
 
@@ -368,7 +446,14 @@ public class ServicioDte {
         json.append("\"GiroBoleta\":\"").append(escaparJson(datos.getGiroSii())).append("\",");
         json.append("\"DireccionOrigen\":\"").append(escaparJson(datos.getDireccion()))
                 .append("\",");
-        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"},");
+        json.append("\"ComunaOrigen\":\"").append(escaparJson(datos.getComuna())).append("\"");
+        if (datos.getActeco() != null && datos.getActeco() > 0) {
+            json.append(",\"Acteco\":").append(datos.getActeco());
+        }
+        if (datos.getCodigoSucursal() != null) {
+            json.append(",\"Sucursal\":").append(datos.getCodigoSucursal());
+                    }
+                    json.append("},");
         json.append("\"Receptor\":{");
         json.append("\"Rut\":\"").append(escaparJson(nota.getReceptorRut())).append("\",");
         json.append("\"RazonSocial\":\"").append(escaparJson(nota.getReceptorNombre()))
@@ -378,18 +463,12 @@ public class ServicioDte {
         json.append("\"IVA\":").append(nota.getIvaClp()).append(",");
         json.append("\"MontoTotal\":").append(nota.getTotalClp()).append("}");
         json.append("},");
-        json.append("\"Detalles\":[{");
-        json.append("\"IndicadorExento\":0,");
-        json.append("\"Nombre\":\"").append(escaparJson("Anulacion boleta")).append("\",");
-        json.append("\"Descripcion\":\"").append(escaparJson("Anula boleta folio "
-                + original.getFolio())).append("\",");
-        json.append("\"Cantidad\":1.0,");
-        json.append("\"UnidadMedida\":\"un\",");
-        json.append("\"Precio\":").append(nota.getTotalClp()).append(".0,");
-        json.append("\"Descuento\":0,");
-        json.append("\"Recargo\":0,");
-        json.append("\"MontoItem\":").append(nota.getTotalClp());
-        json.append("}],");
+                    // El detalle de la nota va a neto, igual que en la boleta: el SII
+                    // cuadra MontoItem contra MontoNeto.
+                    json.append("\"Detalles\":[")
+                            .append(detalle("Anulacion boleta",
+                                    "Anula boleta folio " + original.getFolio(), 1, nota.getNetoClp()))
+                            .append("],");
         json.append("\"Referencias\":[{");
         json.append("\"TipoDocumento\":\"").append(original.getTipoDte()).append("\",");
         json.append("\"Folio\":").append(original.getFolio()).append(",");
@@ -465,7 +544,128 @@ public class ServicioDte {
         return servicioTicketImagen.generar(optica, orden, cliente, pagos, documento, timbre);
     }
 
-    @Transactional(readOnly = true)
+    /**
+         * Vista previa del ticket para la pantalla de Ajustes.
+         *
+         * <p>Se arma con datos de ejemplo y no con una venta real: el usuario esta
+         * configurando el emisor y necesita ver como queda la boleta sin cobrar
+         * nada ni consumir folios del SII. El timbre es de muestra, generado desde
+         * un TED sintetico de un largo tipico.
+         *
+         * @param conTimbre {@code true} para la boleta electronica, {@code false}
+         *                  para el comprobante no fiscal
+         */
+        @Transactional(readOnly = true)
+        public byte[] vistaPreviaTicket(Long opticaId, boolean conTimbre) {
+            Optica optica = opticaRepositorio.findById(opticaId)
+                    .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+            DatosTributarios datos = servicioTributario.datosDe(opticaId);
+
+            Orden orden = ordenDeMuestra();
+            String nombreEmisor = datos != null && datos.getRazonSocial() != null
+                    ? datos.getRazonSocial() : optica.getRazonSocial();
+            Optica emisor = new Optica();
+            emisor.setNombre(optica.getNombre());
+            emisor.setRutEmpresa(optica.getRutEmpresa());
+            emisor.setRazonSocial(nombreEmisor);
+            emisor.setGiro(datos != null ? datos.getGiroSii() : optica.getGiro());
+            emisor.setDireccion(datos != null ? datos.getDireccion() : optica.getDireccion());
+            emisor.setComuna(datos != null ? datos.getComuna() : optica.getComuna());
+            emisor.setTelefono(optica.getTelefono());
+            emisor.setPieDocumento(optica.getPieDocumento());
+
+            Cliente cliente = new Cliente();
+            cliente.setNombreCompleto("Cliente de Ejemplo");
+            cliente.setRut("12345678-5");
+
+            DocumentoTributario documento = null;
+            ServicioTimbre.Codigo timbre = null;
+            if (conTimbre) {
+                documento = documentoDeMuestra(orden, cliente);
+                timbre = servicioTimbre.codigoDesdeTed(tedDeMuestra());
+            }
+            return servicioTicketImagen.generar(emisor, orden, cliente,
+                    pagosDeMuestra(), documento, timbre);
+        }
+
+        /** Venta de ejemplo, con el desglose de IVA que exige el SII. */
+        private static Orden ordenDeMuestra() {
+            Orden orden = new Orden();
+            orden.setNumeroOrden(1L);
+            orden.setCreadoEn(LocalDateTime.now());
+
+            OrdenItem armazon = new OrdenItem();
+            armazon.setDescripcion("Armazon oftalmico");
+            armazon.setCantidad(1);
+            armazon.setPrecioUnitarioClp(49900);
+
+            OrdenItem cristales = new OrdenItem();
+            cristales.setDescripcion("Cristales monofocales antirreflejo");
+            cristales.setCantidad(1);
+            cristales.setPrecioUnitarioClp(50000);
+
+            orden.setItems(List.of(armazon, cristales));
+            orden.setSubtotalClp(TOTAL_MUESTRA);
+            orden.setDescuentoClp(0);
+            orden.setTotalClp(TOTAL_MUESTRA);
+            return orden;
+        }
+
+        /** Abonos de ejemplo: uno solo, con el total de la venta. */
+        private static List<Pago> pagosDeMuestra() {
+            Pago pago = new Pago();
+            pago.setMedioPago(MedioPago.TARJETA);
+            pago.setMontoClp(TOTAL_MUESTRA);
+            return List.of(pago);
+        }
+
+        private static DocumentoTributario documentoDeMuestra(Orden orden, Cliente cliente) {
+            long total = orden.getTotalClp();
+            long neto = Math.round(total / (1 + TASA_IVA));
+            DocumentoTributario documento = new DocumentoTributario();
+            documento.setTipoDte(DocumentoTributario.BOLETA_ELECTRONICA);
+            documento.setFolio(1234L);
+            documento.setEstado("ACEPTADO");
+            documento.setNetoClp(neto);
+            documento.setIvaClp(total - neto);
+            documento.setTotalClp(total);
+            documento.setReceptorRut(cliente.getRut());
+            documento.setReceptorNombre(cliente.getNombreCompleto());
+            return documento;
+        }
+
+        /**
+         * TED de muestra, del largo de una boleta real.
+         *
+         * <p>No se puede inventar un TED corto: el timbre mide lo que mide su
+         * contenido, y la vista previa tiene que mostrar el tamaÃ±o real que va a
+         * ocupar en el papel. La firma FRMT de un TED real ocupa unos 344
+         * caracteres (una firma RSA de 2048 bits en base64).
+         */
+        private static String tedDeMuestra() {
+            StringBuilder ted = new StringBuilder("<TED version=\"1.0\">");
+            ted.append("<DD><RE>76543210-3</RE><TD>39</TD><F>1234</F><FE>")
+                    .append(LocalDate.now())
+                    .append("</FE><RR>12345678-5</RR><RSR>Cliente de Ejemplo</RSR>")
+                    .append("<MNT>").append(TOTAL_MUESTRA).append("</MNT>")
+                    .append("<IT1>Armazon oftalmico y cristales monofocales</IT1>")
+                    .append("<CAF version=\"1.0\"><DA><RE>76543210-3</RE>")
+                    .append("<RS>Optica Vision Clara</RS><TD>39</TD>")
+                    .append("<RNG><D>1</D><H>500</H></RNG><FA>2020-01-01</FA>")
+                    .append("<RSAPK><M>1a2b3c4d5e6f7g8h9i0j</M><E>AQAB</E></RSAPK>")
+                    .append("<IDK>100</IDK></DA><FRMA>")
+                    .append("YWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXo=")
+                    .append("</FRMA></CAF><TSTED>").append(LocalDateTime.now())
+                    .append("</TSTED></DD>");
+            // La firma RSA 2048 en base64 son 344 caracteres. Es la parte mas grande
+            // del TED y la que define el largo total del codigo.
+            ted.append("<FRMT algoritmo=\"SHA1withRSA\">");
+            ted.append("T".repeat(344));
+            ted.append("</FRMT></TED>");
+            return ted.toString();
+        }
+
+        @Transactional(readOnly = true)
     public List<DocumentoDto> deOrden(Long opticaId, Long ordenId) {
         return documentoRepositorio.findByOrdenIdOrderByIdDesc(ordenId).stream()
                 .filter(d -> d.getOpticaId().equals(opticaId))
@@ -576,10 +776,18 @@ public class ServicioDte {
 
         switch (estado.estado().toUpperCase()) {
             case "DOK" -> documento.setEstado("ACEPTADO");
-            // EPR es "en proceso": el SII todavia no resolvio. Se deja en
-            // ENVIADO para que la consulta de estado lo vuelva a revisar.
+                    // EPR es "envio procesado": el SII ya reviso el sobre y falta el
+                    // veredicto del documento, o simplemente aun no resolvio. Se deja
+                    // en ENVIADO para que la consulta lo vuelva a revisar.
             case "EPR" -> documento.setEstado("ENVIADO");
-            case "RCT", "RFR", "FAN", "FAU" -> documento.setEstado("RECHAZADO");
+                    // Rechazos definitivos del documento.
+                    case "RCT", "RFR", "RCO", "RCH" -> documento.setEstado("RECHAZADO");
+                    // FAN y FAU son transitorios: el SII no encontro el envio todavia.
+                    // Marcarlos RECHAZADO daba por perdida una boleta que solo estaba
+                    // en cola, y ademas impedia volver a consultarla.
+                    case "FAN", "FAU", "FNA" -> documento.setEstado("ENVIADO");
+                    // Empresa no autorizada a emitir boletas, o no habilitada.
+                    case "EMP" -> documento.setEstado("RECHAZADO");
             default -> {
                 // Sigue pendiente: el SII puede demorar en responder.
             }

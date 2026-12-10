@@ -10,7 +10,6 @@ import com.google.zxing.pdf417.encoder.Compaction;
 import com.google.zxing.pdf417.encoder.Dimensions;
 import org.springframework.stereotype.Component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
 import java.util.Locale;
 import java.util.Map;
@@ -264,12 +263,27 @@ public class ServicioTimbre {
         return new Codigo(seleccion.matriz(), seleccion.puntosPorModulo());
     }
 
+    /**
+     * Codigo a partir del TED ya extraido.
+     *
+     * <p>Lo usa la vista previa: ahi no hay un DTE firmado, solo un TED de
+     * muestra, y el tamaño del timbre depende del largo del contenido.
+     */
+    public Codigo codigoDesdeTed(String ted) {
+        Seleccion seleccion = seleccionar(ted);
+        return new Codigo(seleccion.matriz(), seleccion.puntosPorModulo());
+    }
+
     private static String tedDe(byte[] xmlDte) {
         if (xmlDte == null || xmlDte.length == 0) {
             throw ApiException.conflicto(
                     "El documento no tiene el XML timbrado. Vuelva a emitir la boleta.");
         }
-        return extraerTed(new String(xmlDte, StandardCharsets.UTF_8));
+        // El XML del SII declara ISO-8859-1. Decodificarlo como UTF-8 convierte
+        // cada byte alto en dos caracteres, y el TED resultante ya no calza con
+        // el que el SII firmo: el timbre impreso dejaria de verificar. Se
+        // respeta la declaracion del prologo.
+        return extraerTed(ClienteSimpleApi.decodificar(xmlDte));
     }
 
     private Timbre timbreDe(Seleccion seleccion, String ted) {

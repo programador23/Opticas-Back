@@ -22,14 +22,21 @@ class ServicioTributarioTest {
             mock(CertificadoEmisorRepositorio.class);
     private final FolioCafRepositorio folioRepositorio = mock(FolioCafRepositorio.class);
     private final ServicioCertificados certificados = mock(ServicioCertificados.class);
+    private final cl.opticas.api.suscripciones.ServicioSuscripciones suscripciones =
+            mock(cl.opticas.api.suscripciones.ServicioSuscripciones.class);
 
     private ServicioTributario servicio(boolean apiConfigurada) {
+        return servicio(apiConfigurada, true);
+    }
+
+    private ServicioTributario servicio(boolean apiConfigurada, boolean planPagado) {
         ConfiguracionSimpleApi api = new ConfiguracionSimpleApi(
                 apiConfigurada ? "clave" : "",
                 "https://api.simpleapi.cl", "https://servicios.simpleapi.cl",
                 "CERTIFICACION");
+        when(suscripciones.tienePlanPagado(anyLong())).thenReturn(planPagado);
         return new ServicioTributario(datosRepositorio, certificadoRepositorio,
-                folioRepositorio, certificados, api);
+                folioRepositorio, certificados, api, suscripciones);
     }
 
     private DatosTributarios datos() {
@@ -76,6 +83,23 @@ class ServicioTributarioTest {
 
         assertThat(estado.puedeEmitir()).isFalse();
         assertThat(estado.motivo()).contains("no esta habilitada");
+    }
+
+    @Test
+    @DisplayName("La prueba gratuita no habilita la emision de boletas")
+    void sinPlanPagado() {
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(datos()));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.of(certificado(null)));
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of(folios(1, 500, 1)));
+
+        EstadoTributarioDto estado = servicio(true, false).estado(10L);
+
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.planPagado()).isFalse();
+        // El mensaje tiene que nombrar el plan: si dijera solo "no configurado"
+        // el usuario buscaria el problema en los datos tributarios.
+        assertThat(estado.motivo()).contains("plan activo");
     }
 
     @Test
