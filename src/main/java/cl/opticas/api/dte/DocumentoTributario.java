@@ -76,6 +76,15 @@ public class DocumentoTributario {
     @Column(name = "xml_dte")
     private byte[] xmlDte;
 
+    /**
+     * Sobre EnvioBOLETA firmado, tal como se envio al SII.
+     *
+     * <p>Se necesita para generar el PDF: SimpleAPI arma la representacion
+     * impresa desde el sobre (caratula + set de DTE), no desde el DTE suelto.
+     */
+    @Column(name = "xml_sobre")
+    private byte[] xmlSobre;
+
     @Column(name = "pdf_dte")
     private byte[] pdfDte;
 
@@ -214,6 +223,14 @@ public class DocumentoTributario {
 
     public void setXmlDte(byte[] xmlDte) {
         this.xmlDte = xmlDte;
+    }
+
+    public byte[] getXmlSobre() {
+        return xmlSobre;
+    }
+
+    public void setXmlSobre(byte[] xmlSobre) {
+        this.xmlSobre = xmlSobre;
     }
 
     public byte[] getPdfDte() {

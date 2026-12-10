@@ -22,6 +22,8 @@ public record DocumentoDto(
         Long referenciaFolio,
         String motivoAnulacion,
         boolean tienePdf,
+        /** Hay sobre guardado: el PDF se puede generar o regenerar. */
+        boolean tieneSobre,
         String respuestaSii,
         LocalDateTime emitidoEn
 ) {
@@ -44,6 +46,7 @@ public record DocumentoDto(
                 d.getReferenciaFolio(),
                 d.getMotivoAnulacion(),
                 d.getPdfDte() != null && d.getPdfDte().length > 0,
+                d.getXmlSobre() != null && d.getXmlSobre().length > 0,
                 d.getRespuestaSii(),
                 d.getEmitidoEn()
         );

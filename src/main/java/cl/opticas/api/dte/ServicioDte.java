@@ -11,8 +11,6 @@ import cl.opticas.api.ordenes.Orden;
 import cl.opticas.api.ordenes.OrdenRepositorio;
 import cl.opticas.api.ordenes.Pago;
 import cl.opticas.api.ordenes.PagoRepositorio;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -37,8 +35,6 @@ import java.util.List;
 @Service
 public class ServicioDte {
 
-    private static final Logger registro = LoggerFactory.getLogger(ServicioDte.class);
-
     /** Tasa de IVA vigente en Chile. */
     static final double TASA_IVA = 0.19;
 
@@ -51,6 +47,8 @@ public class ServicioDte {
     private final ServicioCertificados servicioCertificados;
     private final ClienteSimpleApi clienteSimpleApi;
     private final PagoRepositorio pagoRepositorio;
+    private final ServicioTimbre servicioTimbre;
+    private final ServicioTicketImagen servicioTicketImagen;
 
     public ServicioDte(DocumentoTributarioRepositorio documentoRepositorio,
                        OrdenRepositorio ordenRepositorio,
@@ -60,7 +58,9 @@ public class ServicioDte {
                        ServicioFolios servicioFolios,
                        ServicioCertificados servicioCertificados,
                        ClienteSimpleApi clienteSimpleApi,
-                       PagoRepositorio pagoRepositorio) {
+                       PagoRepositorio pagoRepositorio,
+                       ServicioTimbre servicioTimbre,
+                       ServicioTicketImagen servicioTicketImagen) {
         this.documentoRepositorio = documentoRepositorio;
         this.ordenRepositorio = ordenRepositorio;
         this.clienteRepositorio = clienteRepositorio;
@@ -70,6 +70,8 @@ public class ServicioDte {
         this.servicioCertificados = servicioCertificados;
         this.clienteSimpleApi = clienteSimpleApi;
         this.pagoRepositorio = pagoRepositorio;
+        this.servicioTimbre = servicioTimbre;
+        this.servicioTicketImagen = servicioTicketImagen;
     }
 
     /**
@@ -162,6 +164,8 @@ public class ServicioDte {
         String jsonSobre = construirJsonSobre(optica, datos, clave);
         String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
                 xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        // Se guarda: SimpleAPI arma el PDF desde el sobre, no desde el DTE.
+        documento.setXmlSobre(sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         // Paso 3: se envia al SII.
         String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
@@ -326,6 +330,7 @@ public class ServicioDte {
         String jsonSobre = construirJsonSobre(optica, datos, clave);
         String sobre = clienteSimpleApi.generarSobre(jsonSobre, certificado,
                 xmlDte.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        nota.setXmlSobre(sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
         String trackId = clienteSimpleApi.enviarAlSii(certificado, optica.getRutEmpresa(),
                 clave, sobre.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -420,6 +425,46 @@ public class ServicioDte {
         return DocumentoDto.de(documento, numeroOrden);
     }
 
+    /**
+         * Arma el ticket de una orden como imagen monocroma de 72 mm para la termica.
+     *
+     * <p>Se genera en el servidor y no en el navegador porque el PDF417 tiene
+     * que caer en puntos enteros del cabezal. El navegador ubica cada elemento
+     * en coordenadas fraccionarias y antialiasa los bordes: medido en Chromium
+     * a 203 dpi, el timbre salia con 41,8% de pixeles grises. Aca cada racha se
+     * dibuja en coordenadas enteras y el driver la copia sin remuestrear.
+     *
+     * <p>El timbre se toma del XML guardado al emitir: el TED se calcula con la
+     * llave del CAF en ese momento y no cambia despues, asi que no hay que
+     * volver a consultar al SII ni gastar cuota de SimpleAPI.
+     *
+     * @param documentoId boleta emitida, o {@code null} para el comprobante no
+     *                    fiscal (que no lleva timbre)
+     */
+    @Transactional(readOnly = true)
+    public byte[] ticket(Long opticaId, Long ordenId, Long documentoId) {
+        Orden orden = ordenRepositorio.findByIdAndOpticaId(ordenId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
+        Optica optica = opticaRepositorio.findById(opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
+        Cliente cliente = clienteRepositorio
+                .findByIdAndOpticaId(orden.getClienteId(), opticaId)
+                .orElse(null);
+        List<Pago> pagos = pagoRepositorio
+                .findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(ordenId);
+
+        DocumentoTributario documento = null;
+        ServicioTimbre.Codigo timbre = null;
+        if (documentoId != null) {
+            documento = documentoRepositorio.findByIdAndOpticaId(documentoId, opticaId)
+                    .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
+            if (documento.getXmlDte() != null && documento.getXmlDte().length > 0) {
+                timbre = servicioTimbre.codigo(documento.getXmlDte());
+            }
+        }
+        return servicioTicketImagen.generar(optica, orden, cliente, pagos, documento, timbre);
+    }
+
     @Transactional(readOnly = true)
     public List<DocumentoDto> deOrden(Long opticaId, Long ordenId) {
         return documentoRepositorio.findByOrdenIdOrderByIdDesc(ordenId).stream()
@@ -467,6 +512,12 @@ public class ServicioDte {
      *
      * <p>Se guarda en la base y no se regenera en cada descarga: SimpleAPI no
      * almacena documentos, y cada generacion consume una peticion de la cuota.
+         *
+         * <p>SimpleAPI arma la representacion impresa desde el <b>sobre</b> de
+         * envio (caratula + set de DTE), no desde el DTE suelto. Los documentos
+         * emitidos antes de guardar el sobre no pueden regenerarlo sin volver a
+         * enviarlo a SimpleAPI, asi que se responde con un error explicable en vez
+         * de mandar el XML equivocado.
      */
     @Transactional
     public byte[] generarPdf(Long opticaId, Long documentoId) {
@@ -481,8 +532,14 @@ public class ServicioDte {
             throw ApiException.conflicto(
                     "El documento aun no fue enviado al SII. No hay PDF que generar.");
         }
+            if (documento.getXmlSobre() == null || documento.getXmlSobre().length == 0) {
+                throw ApiException.conflicto(
+                        "Este documento se emitio antes de guardar el sobre de envio, "
+                                + "asi que su PDF no se puede regenerar. "
+                                + "Consulte el estado ante el SII o emita la boleta de nuevo.");
+            }
 
-        byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getXmlDte());
+            byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getXmlSobre());
         documento.setPdfDte(pdf);
         documento.setActualizadoEn(LocalDateTime.now());
         documentoRepositorio.save(documento);

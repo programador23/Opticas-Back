@@ -6,6 +6,7 @@ import cl.opticas.api.dte.dto.EstadoTributarioDto;
 import cl.opticas.api.dte.dto.SolicitudAnulacion;
 import cl.opticas.api.dte.dto.SolicitudDatosTributarios;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -180,6 +181,39 @@ public class ControladorDte {
         headers.setContentDisposition(ContentDisposition.attachment()
                 .filename("boleta-" + id + ".pdf", StandardCharsets.UTF_8)
                 .build());
+        return ResponseEntity.ok().headers(headers).body(contenido);
+    }
+
+    /**
+     * Ticket de la venta como imagen monocroma de 72 mm, lista para la termica.
+     *
+     * <p>Se arma en el servidor y no en el navegador porque el timbre
+     * electronico (PDF417) tiene que caer en puntos enteros del cabezal. El
+     * navegador ubica cada elemento en coordenadas fraccionarias y antialiasa
+     * los bordes, lo que convierte los modulos del codigo en gris: medido en
+     * Chromium a 203 dpi, el timbre salia con 41,8% de pixeles grises.
+     *
+     * <p>Se entrega PNG y no PDF porque el visor de PDF de Chrome ignora
+     * {@code window.print()}. Una imagen se imprime desde el documento normal,
+     * donde {@code print()} si funciona.
+     *
+     * <p>Sin {@code documentoId} se devuelve el comprobante no fiscal, que no
+     * lleva timbre.
+     */
+    @GetMapping("/ordenes/{ordenId}/ticket.png")
+    public ResponseEntity<byte[]> ticket(@PathVariable Long ordenId,
+                                         @RequestParam(required = false) Long documentoId) {
+        contextoOptica.exigirMostrador();
+        byte[] contenido = servicioDte.ticket(
+                contextoOptica.opticaId(), ordenId, documentoId);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.IMAGE_PNG);
+        headers.setContentDisposition(ContentDisposition.inline()
+                .filename("ticket-" + ordenId + ".png", StandardCharsets.UTF_8)
+                .build());
+        // El ticket se arma al vuelo desde datos que cambian (pagos, estado del
+        // documento), asi que no se puede cachear.
+        headers.setCacheControl(CacheControl.noStore());
         return ResponseEntity.ok().headers(headers).body(contenido);
     }
 }

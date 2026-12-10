@@ -48,7 +48,8 @@ class EmisionRequierePagoTest {
     private final PagoRepositorio pagos = mock(PagoRepositorio.class);
 
     private final ServicioDte servicio = new ServicioDte(documentos, ordenes, clientes,
-            opticas, tributario, folios, certificados, clienteApi, pagos);
+            opticas, tributario, folios, certificados, clienteApi, pagos,
+            new ServicioTimbre(), new ServicioTicketImagen());
 
     private Orden orden;
 

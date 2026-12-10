@@ -23,6 +23,8 @@
         <openpdf.version>2.0.3</openpdf.version>
         <poi.version>5.3.0</poi.version>
         <cloudsql.version>1.20.1</cloudsql.version>
+        <!-- Codigo PDF417 del timbre electronico (TED). -->
+        <zxing.version>3.5.3</zxing.version>
     </properties>
 
     <dependencies>
@@ -101,9 +103,30 @@
             <optional>true</optional>
         </dependency>
 
+        <!--
+            PDF417 del timbre electronico. Solo el core: el modulo javase
+            arrastra AWT y aqui el codigo de barras se arma como PNG propio.
+        -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>core</artifactId>
+            <version>${zxing.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!--
+            Solo para el test: aporta LuminanceSource para decodificar el PNG
+            generado y comprobar que el PDF417 se lee. No se usa en produccion.
+        -->
+        <dependency>
+            <groupId>com.google.zxing</groupId>
+            <artifactId>javase</artifactId>
+            <version>${zxing.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>
