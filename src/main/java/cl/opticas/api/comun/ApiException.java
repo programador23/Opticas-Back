@@ -31,4 +31,9 @@ public class ApiException extends RuntimeException {
     public static ApiException prohibido(String mensaje) {
         return new ApiException(HttpStatus.FORBIDDEN, mensaje);
     }
+
+    /** Demasiadas peticiones: se usa para frenar el consumo de cuota externa. */
+    public static ApiException demasiadasSolicitudes(String mensaje) {
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, mensaje);
+    }
 }

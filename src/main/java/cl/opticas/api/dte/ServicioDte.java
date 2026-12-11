@@ -52,6 +52,13 @@ public class ServicioDte {
      */
     static final int MAXIMO_POR_SINCRONIZACION = 20;
 
+    /**
+     * Tope de documentos por exportacion. Un ano de boletas de una optica
+     * pequena no llega a esta cifra; el tope evita cargar un historico
+     * completo en memoria si alguien exporta sin filtros.
+     */
+    static final int MAXIMO_EXPORTACION = 5000;
+
     /** Total de la venta de ejemplo en la vista previa del ticket. */
     private static final long TOTAL_MUESTRA = 99900L;
 
@@ -525,6 +532,54 @@ public class ServicioDte {
     }
 
     /**
+     * Reintenta la emision de una boleta rechazada.
+     *
+     * <p>Una boleta rechazada por el SII no se puede reenviar: el folio ya
+     * quedo marcado como usado en el CAF. El reintento emite un documento
+     * nuevo con el siguiente folio disponible, reutilizando la orden y sus
+     * datos congelados. La boleta rechazada se conserva como historial.
+     *
+     * <p>No se reintenta si el rechazo fue por datos del emisor o del CAF:
+     * volver a emitir con la misma configuracion fallaria igual y solo
+     * gastaria otro folio. En ese caso el mensaje pide corregir primero.
+     */
+    @Transactional
+    public DocumentoDto reintentar(Long opticaId, Long documentoId) {
+        servicioTributario.exigirPuedeEmitir(opticaId);
+
+        DocumentoTributario rechazado = documentoRepositorio
+                .findByIdAndOpticaId(documentoId, opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
+
+        if (!"RECHAZADO".equals(rechazado.getEstado())) {
+            throw ApiException.conflicto(
+                    "Solo se puede reintentar una boleta rechazada. Estado actual: "
+                            + rechazado.getEstado());
+        }
+        if (rechazado.getTipoDte() != DocumentoTributario.BOLETA_ELECTRONICA) {
+            throw ApiException.conflicto("Solo se pueden reintentar boletas electronicas");
+        }
+        if (rechazado.getOrdenId() == null) {
+            throw ApiException.conflicto(
+                    "La boleta rechazada no tiene una orden asociada para reintentar");
+        }
+
+        // Si el rechazo fue por configuracion, reintentar gasta otro folio para
+        // obtener el mismo error. Se corta antes de reservar.
+        String detalle = rechazado.getRespuestaSii() == null
+                ? "" : rechazado.getRespuestaSii().toUpperCase();
+        if (detalle.contains("EMP") || detalle.contains("FIRMA")
+                || detalle.contains("CAF") || detalle.contains("CERTIFICADO")) {
+            throw ApiException.conflicto(
+                    "El rechazo fue por la configuracion tributaria o el CAF. Corrija "
+                            + "el problema en Ajustes antes de reintentar: "
+                            + rechazado.getRespuestaSii());
+        }
+
+        return emitir(opticaId, rechazado.getOrdenId());
+    }
+
+    /**
          * Arma el ticket de una orden como imagen monocroma de 72 mm para la termica.
      *
      * <p>Se genera en el servidor y no en el navegador porque el PDF417 tiene
@@ -742,6 +797,33 @@ public class ServicioDte {
         if (documento.getOrdenId() == null) return null;
         return ordenRepositorio.findById(documento.getOrdenId())
                 .map(Orden::getNumeroOrden).orElse(null);
+    }
+
+    /**
+     * Documentos de la optica para exportar, con los mismos filtros del listado
+     * pero sin paginar. Se acota a un maximo para no cargar un historico
+     * completo en memoria.
+     */
+    @Transactional(readOnly = true)
+    public List<DocumentoTributario> paraExportar(Long opticaId, String estado,
+                                                  Integer tipoDte) {
+        String estadoFiltro = (estado == null || estado.isBlank()) ? null : estado.trim();
+        Pageable tope = PageRequest.of(0, MAXIMO_EXPORTACION,
+                Sort.by(Sort.Direction.DESC, "emitidoEn"));
+        if (estadoFiltro != null && tipoDte != null) {
+            return documentoRepositorio.findByOpticaIdAndEstadoAndTipoDteOrderByEmitidoEnDesc(
+                    opticaId, estadoFiltro, tipoDte, tope).getContent();
+        }
+        if (estadoFiltro != null) {
+            return documentoRepositorio.findByOpticaIdAndEstadoOrderByEmitidoEnDesc(
+                    opticaId, estadoFiltro, tope).getContent();
+        }
+        if (tipoDte != null) {
+            return documentoRepositorio.findByOpticaIdAndTipoDteOrderByEmitidoEnDesc(
+                    opticaId, tipoDte, tope).getContent();
+        }
+        return documentoRepositorio.findByOpticaIdOrderByEmitidoEnDesc(opticaId, tope)
+                .getContent();
     }
 
     /** Pagina de documentos con los totales que necesita el paginador. */

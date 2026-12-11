@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -40,6 +41,8 @@ public class ControladorDte {
     private final ServicioFolios servicioFolios;
     private final ServicioDte servicioDte;
     private final ServicioPruebaBoleta servicioPruebaBoleta;
+    private final LimitadorSincronizacion limitadorSincronizacion;
+    private final ExportadorBoletas exportadorBoletas;
     private final ContextoOptica contextoOptica;
 
     public ControladorDte(ServicioTributario servicioTributario,
@@ -47,12 +50,16 @@ public class ControladorDte {
                           ServicioFolios servicioFolios,
                           ServicioDte servicioDte,
                           ServicioPruebaBoleta servicioPruebaBoleta,
+                          LimitadorSincronizacion limitadorSincronizacion,
+                          ExportadorBoletas exportadorBoletas,
                           ContextoOptica contextoOptica) {
         this.servicioTributario = servicioTributario;
         this.servicioCertificados = servicioCertificados;
         this.servicioFolios = servicioFolios;
         this.servicioDte = servicioDte;
         this.servicioPruebaBoleta = servicioPruebaBoleta;
+        this.limitadorSincronizacion = limitadorSincronizacion;
+        this.exportadorBoletas = exportadorBoletas;
         this.contextoOptica = contextoOptica;
     }
 
@@ -132,19 +139,27 @@ public class ControladorDte {
      * Fuerza la sincronizacion de los documentos en vuelo de la optica.
      *
      * <p>El job programado ya lo hace cada 5 minutos; este endpoint sirve para
-     * que el usuario no tenga que esperar cuando acaba de emitir.
+     * que el usuario no tenga que esperar cuando acaba de emitir. Se limita a
+     * una llamada por minuto y optica: cada consulta consume cuota de SimpleAPI
+     * y el boton no debe convertirse en una fuente de peticiones.
      *
      * @return cuantos documentos se consultaron
      */
     @PostMapping("/mi-optica/boletas/sincronizar")
     public Sincronizacion sincronizar() {
         contextoOptica.exigirMostrador();
-        int consultados = servicioDte.sincronizarPendientes(contextoOptica.opticaId());
-        return new Sincronizacion(consultados);
+        Long opticaId = contextoOptica.opticaId();
+        limitadorSincronizacion.registrar(opticaId);
+        int consultados = servicioDte.sincronizarPendientes(opticaId);
+        return new Sincronizacion(consultados,
+                limitadorSincronizacion.segundosRestantes(opticaId));
     }
 
-    /** @param consultados documentos cuyo estado se volvio a preguntar al SII */
-    public record Sincronizacion(int consultados) {
+    /**
+     * @param consultados documentos cuyo estado se volvio a preguntar al SII
+     * @param esperaSegundos segundos hasta poder sincronizar de nuevo
+     */
+    public record Sincronizacion(int consultados, long esperaSegundos) {
     }
 
     /**
@@ -189,10 +204,43 @@ public class ControladorDte {
         return servicioDte.obtener(contextoOptica.opticaId(), id);
     }
 
+    /**
+     * Descarga el libro de boletas en CSV para el contador.
+     *
+     * <p>Respeta los mismos filtros del listado, de modo que se puede exportar
+     * solo lo que se esta viendo en pantalla.
+     */
+    @GetMapping("/documentos/exportar")
+    public ResponseEntity<byte[]> exportar(
+            @RequestParam(required = false) String estado,
+            @RequestParam(required = false) Integer tipoDte) {
+        contextoOptica.exigirAdmin();
+        Long opticaId = contextoOptica.opticaId();
+        byte[] csv = exportadorBoletas.generar(
+                servicioDte.paraExportar(opticaId, estado, tipoDte));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(new MediaType("text", "csv", StandardCharsets.UTF_8));
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename(exportadorBoletas.nombreArchivo(LocalDateTime.now()),
+                        StandardCharsets.UTF_8)
+                .build());
+        return ResponseEntity.ok().headers(headers).body(csv);
+    }
+
     @PostMapping("/documentos/{id}/estado")
     public DocumentoDto actualizarEstado(@PathVariable Long id) {
         contextoOptica.exigirMostrador();
         return servicioDte.actualizarEstado(contextoOptica.opticaId(), id);
+    }
+
+    /**
+     * Reintenta una boleta rechazada emitiendo un documento nuevo con el
+     * siguiente folio. La rechazada se conserva como historial.
+     */
+    @PostMapping("/documentos/{id}/reintentar")
+    public DocumentoDto reintentar(@PathVariable Long id) {
+        contextoOptica.exigirMostrador();
+        return servicioDte.reintentar(contextoOptica.opticaId(), id);
     }
 
     /**
