@@ -106,6 +106,7 @@ class JsonDteTest {
         when(tributario.datosObligatorios(10L)).thenReturn(datos);
         when(opticas.findById(10L)).thenReturn(Optional.of(optica));
         when(folios.reservarSiguiente(anyLong(), anyInt())).thenReturn(100L);
+        when(folios.disponibles(anyLong(), anyInt())).thenReturn(10L);
         when(folios.cafVigente(anyLong(), anyInt())).thenReturn(new byte[]{1});
         when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1});
         when(certificados.claveDescifrada(10L)).thenReturn("clave");

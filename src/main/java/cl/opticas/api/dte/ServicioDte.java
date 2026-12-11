@@ -13,6 +13,8 @@ import cl.opticas.api.ordenes.OrdenItem;
 import cl.opticas.api.ordenes.OrdenRepositorio;
 import cl.opticas.api.ordenes.Pago;
 import cl.opticas.api.ordenes.PagoRepositorio;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -38,8 +40,17 @@ import java.util.Locale;
 @Service
 public class ServicioDte {
 
+    private static final Logger registro = LoggerFactory.getLogger(ServicioDte.class);
+
     /** Tasa de IVA vigente en Chile. */
     static final double TASA_IVA = 0.19;
+
+    /**
+     * Documentos por pasada de sincronizacion. SimpleAPI limita a 3 consultas
+     * por segundo y 40 por minuto: un lote mas grande agotaria la cuota y
+     * haria fallar las consultas siguientes.
+     */
+    static final int MAXIMO_POR_SINCRONIZACION = 20;
 
     /** Total de la venta de ejemplo en la vista previa del ticket. */
     private static final long TOTAL_MUESTRA = 99900L;
@@ -399,6 +410,14 @@ public class ServicioDte {
 
         byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
         String clave = servicioCertificados.claveDescifrada(opticaId);
+        // Sin un CAF del tipo 61 la nota no se puede timbrar. Se avisa antes de
+        // reservar el folio, con la instruccion concreta en vez de un error
+        // generico de "no hay CAF".
+        if (servicioFolios.disponibles(opticaId, DocumentoTributario.NOTA_CREDITO) <= 0) {
+            throw ApiException.conflicto(
+                    "No hay folios de nota de credito (tipo 61). Descargue un CAF de ese "
+                            + "tipo en Ajustes antes de anular.");
+        }
         byte[] caf = servicioFolios.cafVigente(opticaId, DocumentoTributario.NOTA_CREDITO);
 
         String jsonDte = construirJsonNotaCredito(optica, datos, nota, original, clave);
@@ -761,7 +780,61 @@ public class ServicioDte {
         if (!"ENVIADO".equals(documento.getEstado())) {
             return DocumentoDto.de(documento, null);
         }
+        consultarYGuardar(documento);
+        return DocumentoDto.de(documento, null);
+    }
 
+    /**
+     * Sincroniza los documentos que quedaron en vuelo.
+     *
+     * <p>Una boleta enviada al SII no queda aceptada en el acto: el SII
+     * responde despues, a veces en segundos y a veces en minutos. Sin este
+     * proceso el documento se queda en ENVIADO para siempre, y una boleta sin
+     * veredicto no es un documento tributario valido: si el SII la rechazo y
+     * nadie consulto, la venta queda sin respaldo.
+     *
+     * <p>Se procesan en lotes chicos porque SimpleAPI limita a 3 consultas por
+     * segundo y 40 por minuto. Un fallo en un documento no detiene el resto.
+     *
+     * @param opticaId si viene, solo sincroniza esa optica
+     * @return cuantos documentos se consultaron
+     */
+    @Transactional
+    public int sincronizarPendientes(Long opticaId) {
+        List<DocumentoTributario> pendientes = opticaId == null
+                ? documentoRepositorio.findByEstadoAndTrackIdIsNotNullOrderByIdAsc("ENVIADO")
+                : documentoRepositorio
+                        .findByOpticaIdAndEstadoAndTrackIdIsNotNullOrderByIdAsc(
+                                opticaId, "ENVIADO");
+
+        int consultados = 0;
+        for (DocumentoTributario documento : pendientes) {
+            if (consultados >= MAXIMO_POR_SINCRONIZACION) {
+                break;
+            }
+            try {
+                consultarYGuardar(documento);
+                consultados++;
+            } catch (RuntimeException ex) {
+                // Un documento que falla no debe frenar al resto: se reintenta
+                // en la proxima pasada.
+                registro.warn("No se pudo sincronizar el documento {}: {}",
+                        documento.getId(), ex.getMessage());
+            }
+        }
+        return consultados;
+    }
+
+    /**
+     * Consulta el veredicto del SII para un documento y lo persiste.
+     *
+     * <p>Los estados transitorios (EPR, FAN, FAU, FNA) dejan el documento en
+     * ENVIADO a proposito: el SII todavia no resolvio y hay que volver a
+     * preguntar. Marcarlos RECHAZADO daba por perdida una boleta que solo
+     * estaba en cola.
+     */
+    private void consultarYGuardar(DocumentoTributario documento) {
+        Long opticaId = documento.getOpticaId();
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
         String rutEmisor = optica.getRutEmpresa();
@@ -776,23 +849,22 @@ public class ServicioDte {
 
         switch (estado.estado().toUpperCase()) {
             case "DOK" -> documento.setEstado("ACEPTADO");
-                    // EPR es "envio procesado": el SII ya reviso el sobre y falta el
-                    // veredicto del documento, o simplemente aun no resolvio. Se deja
-                    // en ENVIADO para que la consulta lo vuelva a revisar.
+            // EPR es "envio procesado": el SII ya reviso el sobre y falta el
+            // veredicto del documento, o simplemente aun no resolvio. Se deja
+            // en ENVIADO para que la consulta lo vuelva a revisar.
             case "EPR" -> documento.setEstado("ENVIADO");
-                    // Rechazos definitivos del documento.
-                    case "RCT", "RFR", "RCO", "RCH" -> documento.setEstado("RECHAZADO");
-                    // FAN y FAU son transitorios: el SII no encontro el envio todavia.
-                    // Marcarlos RECHAZADO daba por perdida una boleta que solo estaba
-                    // en cola, y ademas impedia volver a consultarla.
-                    case "FAN", "FAU", "FNA" -> documento.setEstado("ENVIADO");
-                    // Empresa no autorizada a emitir boletas, o no habilitada.
-                    case "EMP" -> documento.setEstado("RECHAZADO");
+            // Rechazos definitivos del documento.
+            case "RCT", "RFR", "RCO", "RCH" -> documento.setEstado("RECHAZADO");
+            // FAN y FAU son transitorios: el SII no encontro el envio todavia.
+            // Marcarlos RECHAZADO daba por perdida una boleta que solo estaba
+            // en cola, y ademas impedia volver a consultarla.
+            case "FAN", "FAU", "FNA" -> documento.setEstado("ENVIADO");
+            // Empresa no autorizada a emitir boletas, o no habilitada.
+            case "EMP" -> documento.setEstado("RECHAZADO");
             default -> {
                 // Sigue pendiente: el SII puede demorar en responder.
             }
         }
         documentoRepositorio.save(documento);
-        return DocumentoDto.de(documento, null);
     }
 }

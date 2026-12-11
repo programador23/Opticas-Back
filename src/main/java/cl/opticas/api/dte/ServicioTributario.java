@@ -46,18 +46,10 @@ public class ServicioTributario {
     public EstadoTributarioDto estado(Long opticaId) {
         DatosTributarios datos = datosRepositorio.findById(opticaId).orElse(null);
         CertificadoEmisor certificado = certificadoRepositorio.findById(opticaId).orElse(null);
-        List<FolioCaf> folios = folioRepositorio
-                .findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(
-                        opticaId, DocumentoTributario.BOLETA_ELECTRONICA);
-
-        EstadoTributarioDto.Folios resumenFolios = folios.isEmpty()
-                ? EstadoTributarioDto.Folios.vacio()
-                : new EstadoTributarioDto.Folios(
-                        folios.stream().mapToLong(FolioCaf::disponibles).sum(),
-                        folios.get(0).getFolioDesde(),
-                        folios.get(folios.size() - 1).getFolioHasta(),
-                        folios.get(0).getFolioActual(),
-                        ServicioFolios.UMBRAL_AVISO);
+        EstadoTributarioDto.Folios resumenFolios = resumenFolios(
+                opticaId, DocumentoTributario.BOLETA_ELECTRONICA);
+        EstadoTributarioDto.Folios resumenNotas = resumenFolios(
+                opticaId, DocumentoTributario.NOTA_CREDITO);
 
         String motivo = motivoBloqueo(opticaId, datos, certificado, resumenFolios);
         return new EstadoTributarioDto(
@@ -67,7 +59,23 @@ public class ServicioTributario {
                 EstadoTributarioDto.Datos.de(datos),
                 EstadoTributarioDto.Certificado.de(certificado),
                 resumenFolios,
+                resumenNotas,
                 servicioSuscripciones.tienePlanPagado(opticaId));
+    }
+
+    /** Rango de folios activos de un tipo de documento. */
+    private EstadoTributarioDto.Folios resumenFolios(Long opticaId, Integer tipoDte) {
+        List<FolioCaf> folios = folioRepositorio
+                .findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(opticaId, tipoDte);
+        if (folios.isEmpty()) {
+            return EstadoTributarioDto.Folios.vacio();
+        }
+        return new EstadoTributarioDto.Folios(
+                folios.stream().mapToLong(FolioCaf::disponibles).sum(),
+                folios.get(0).getFolioDesde(),
+                folios.get(folios.size() - 1).getFolioHasta(),
+                folios.get(0).getFolioActual(),
+                ServicioFolios.UMBRAL_AVISO);
     }
 
     /**

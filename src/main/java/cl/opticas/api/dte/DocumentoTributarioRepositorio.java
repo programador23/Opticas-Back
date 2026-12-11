@@ -22,4 +22,14 @@ public interface DocumentoTributarioRepositorio extends JpaRepository<DocumentoT
     /** Nota de credito vigente que anula un documento. */
     Optional<DocumentoTributario> findFirstByOpticaIdAndReferenciaTipoDteAndReferenciaFolioAndEstadoNot(
             Long opticaId, Integer referenciaTipoDte, Long referenciaFolio, String estado);
+
+    /**
+     * Documentos que quedaron en vuelo: se enviaron al SII pero aun no tienen
+     * veredicto. El job de sincronizacion los consulta periodicamente.
+     */
+    List<DocumentoTributario> findByEstadoAndTrackIdIsNotNullOrderByIdAsc(String estado);
+
+    /** Documentos en vuelo de una optica, para la sincronizacion manual. */
+    List<DocumentoTributario> findByOpticaIdAndEstadoAndTrackIdIsNotNullOrderByIdAsc(
+            Long opticaId, String estado);
 }

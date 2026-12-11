@@ -17,6 +17,8 @@ public record EstadoTributarioDto(
         Datos datos,
         Certificado certificado,
         Folios folios,
+        /** Folios de nota de credito (tipo 61): sin ellos no se puede anular. */
+        Folios foliosNotaCredito,
         /** Hay un plan pagado vigente: la prueba gratuita no habilita boletas. */
         boolean planPagado
 ) {

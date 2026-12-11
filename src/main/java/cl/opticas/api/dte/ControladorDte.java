@@ -113,15 +113,38 @@ public class ControladorDte {
     /**
      * Descarga un CAF nuevo desde el SII. Requiere el certificado cargado:
      * el SII autentica al emisor con el, no con la API key.
+     *
+     * <p>El tipo de documento importa: la boleta electronica es 39, pero la
+     * nota de credito con la que se anula es 61. Sin un CAF del tipo 61 la
+     * anulacion no se puede timbrar, asi que el tipo se recibe por parametro.
      */
     @PostMapping("/mi-optica/folios")
     public EstadoTributarioDto descargarFolios(
-            @RequestParam(defaultValue = "100") int cantidad) {
+            @RequestParam(defaultValue = "100") int cantidad,
+            @RequestParam(defaultValue = "39") int tipoDte) {
         contextoOptica.exigirAdmin();
         Long opticaId = contextoOptica.opticaId();
-        servicioFolios.descargarDelSii(opticaId, DocumentoTributario.BOLETA_ELECTRONICA,
-                cantidad);
+        servicioFolios.descargarDelSii(opticaId, tipoDte, cantidad);
         return servicioTributario.estado(opticaId);
+    }
+
+    /**
+     * Fuerza la sincronizacion de los documentos en vuelo de la optica.
+     *
+     * <p>El job programado ya lo hace cada 5 minutos; este endpoint sirve para
+     * que el usuario no tenga que esperar cuando acaba de emitir.
+     *
+     * @return cuantos documentos se consultaron
+     */
+    @PostMapping("/mi-optica/boletas/sincronizar")
+    public Sincronizacion sincronizar() {
+        contextoOptica.exigirMostrador();
+        int consultados = servicioDte.sincronizarPendientes(contextoOptica.opticaId());
+        return new Sincronizacion(consultados);
+    }
+
+    /** @param consultados documentos cuyo estado se volvio a preguntar al SII */
+    public record Sincronizacion(int consultados) {
     }
 
     /**

@@ -61,6 +61,7 @@ class AnulacionBoletaTest {
         when(tributario.datosObligatorios(10L)).thenReturn(new DatosTributarios());
         when(opticas.findById(10L)).thenReturn(Optional.of(new Optica()));
         when(folios.reservarSiguiente(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(500L);
+        when(folios.disponibles(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(10L);
         when(folios.cafVigente(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(new byte[]{1});
         when(certificados.archivoDescifrado(10L)).thenReturn(new byte[]{1});
         when(certificados.claveDescifrada(10L)).thenReturn("clave");
