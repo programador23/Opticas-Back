@@ -106,6 +106,21 @@ public class ServicioTicketImagen {
     private static final String TIPOGRAFIA = Font.MONOSPACED;
 
     /**
+     * Factor de ampliacion de la vista previa.
+     *
+     * <p>La imagen que se imprime mide un punto por punto del cabezal y tiene el
+     * antialias apagado, que es lo correcto para el papel pero deja los glifos
+     * con los bordes duros. En pantalla eso se ve como texto dentado, y peor
+     * aun porque el navegador la reduce para mostrarla.
+     *
+     * <p>La vista previa se dibuja a un multiplo entero con el texto suavizado:
+     * conserva la misma composicion y el timbre sigue en la rejilla exacta
+     * (cada modulo pasa a ser un cuadrado de {@code ESCALA} pixeles), pero los
+     * glifos tienen muchos mas pixeles para definir sus curvas.
+     */
+    private static final int ESCALA_VISTA_PREVIA = 3;
+
+    /**
      * Dibuja el ticket.
      *
      * @param optica    emisor, para el encabezado
@@ -117,8 +132,38 @@ public class ServicioTicketImagen {
      */
     public byte[] generar(Optica optica, Orden orden, Cliente cliente, List<Pago> pagos,
                           DocumentoTributario documento, ServicioTimbre.Codigo timbre) {
-        BufferedImage imagen = new BufferedImage(ANCHO, ALTO, BufferedImage.TYPE_BYTE_BINARY);
-        Pintor pintor = new Pintor(imagen);
+        return png(dibujar(optica, orden, cliente, pagos, documento, timbre, 1, false));
+    }
+
+    /**
+     * Dibuja el ticket para mostrarlo en pantalla.
+     *
+     * <p>Misma composicion que {@link #generar}, pero ampliada y con el texto
+     * suavizado. No se usa para imprimir: un modulo del timbre que mida varios
+     * pixeles con bordes difusos dejaria de ser escaneable.
+     */
+    public byte[] generarVistaPrevia(Optica optica, Orden orden, Cliente cliente,
+                                     List<Pago> pagos, DocumentoTributario documento,
+                                     ServicioTimbre.Codigo timbre) {
+        return png(dibujar(optica, orden, cliente, pagos, documento, timbre,
+                ESCALA_VISTA_PREVIA, true));
+    }
+
+    /**
+     * Compone el ticket sobre una imagen.
+     *
+     * @param escala    cuantos pixeles ocupa un punto del cabezal
+     * @param suavizado suaviza el texto. Solo para pantalla: en papel el
+     *                  antialias convierte los modulos del PDF417 en gris
+     */
+    private BufferedImage dibujar(Optica optica, Orden orden, Cliente cliente, List<Pago> pagos,
+                                  DocumentoTributario documento, ServicioTimbre.Codigo timbre,
+                                  int escala, boolean suavizado) {
+        // La impresion va en 1 bit para que no exista ningun tono intermedio. La
+        // vista previa necesita grises para el suavizado del texto.
+        int tipo = suavizado ? BufferedImage.TYPE_BYTE_GRAY : BufferedImage.TYPE_BYTE_BINARY;
+        BufferedImage imagen = new BufferedImage(ANCHO * escala, ALTO * escala, tipo);
+        Pintor pintor = new Pintor(imagen, escala, suavizado);
 
         encabezado(pintor, optica);
         pintor.separador();
@@ -139,7 +184,19 @@ public class ServicioTicketImagen {
             pintor.parrafo(optica.getPieDocumento(), TEXTO_CHICO, true, false);
         }
 
-        return png(imagen);
+        pintor.cerrar();
+
+        // La vista previa se recorta al contenido. La hoja de 210 mm existe
+        // porque el driver solo conoce papeles fijos y no se le puede pedir un
+        // alto a medida; mostrarla entera dejaba tres cuartos de la imagen en
+        // blanco y el ticket se veia como una hoja enorme con texto arriba.
+        return suavizado ? recortar(imagen, pintor.alturaUsada() + 8 * escala) : imagen;
+    }
+
+    /** Recorta la imagen a la altura usada, dejando el ancho intacto. */
+    private static BufferedImage recortar(BufferedImage original, int alto) {
+        int limitado = Math.min(alto, original.getHeight());
+        return original.getSubimage(0, 0, original.getWidth(), limitado);
     }
 
 
@@ -278,6 +335,9 @@ public class ServicioTicketImagen {
                 while (columna < matriz.getWidth() && matriz.get(columna, fila)) {
                     columna++;
                 }
+                // Cada modulo se pinta como un cuadrado de lado modulo x escala,
+                // asi que en la vista previa sigue siendo una rejilla exacta y
+                // el codigo conserva la geometria del original.
                 pintor.negro(x + (inicio + 2) * modulo, y + (fila + 2) * modulo,
                         (columna - inicio) * modulo, modulo);
             }
@@ -318,25 +378,60 @@ public class ServicioTicketImagen {
     /**
      * Pintor sobre la imagen, en coordenadas de punto del cabezal.
      *
-     * <p>Todas las coordenadas son enteras y el antialias esta apagado: cada
-     * trazo cae exacto en los pixeles del cabezal.
+     * <p>Todo el dibujo se expresa en puntos del cabezal y el pintor multiplica
+     * por {@code escala} al tocar la imagen. Asi la composicion es identica a
+     * cualquier ampliacion y no hay dos versiones del layout que mantener.
+     *
+     * <p>En modo impresion las coordenadas son enteras y el antialias esta
+     * apagado: cada trazo cae exacto en los pixeles del cabezal.
      */
     private static final class Pintor {
 
         private final Graphics2D g;
+        private final int escala;
         private int y = 8;
 
-        Pintor(BufferedImage imagen) {
+        Pintor(BufferedImage imagen, int escala, boolean suavizado) {
+            this.escala = escala;
             g = imagen.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
-                    RenderingHints.VALUE_ANTIALIAS_OFF);
+            if (suavizado) {
+                // Solo para mirar en pantalla: los glifos se definen con muchos
+                // mas pixeles y el ojo no ve los bordes escalonados.
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                        RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_ON);
+            } else {
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                        RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_OFF);
+            }
             g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,
                     RenderingHints.VALUE_FRACTIONALMETRICS_OFF);
             g.setColor(java.awt.Color.WHITE);
-            g.fillRect(0, 0, ANCHO, ALTO);
+            g.fillRect(0, 0, imagen.getWidth(), imagen.getHeight());
             g.setColor(java.awt.Color.BLACK);
+        }
+
+        /** Libera el contexto grafico. Sin esto la imagen no se puede escribir. */
+        void cerrar() {
+            g.dispose();
+        }
+
+        /**
+         * Alto efectivamente dibujado, en pixeles de la imagen.
+         *
+         * <p>{@code y} ya incluye el avance de la ultima linea pintada, asi que
+         * el recorte no deja un espacio muerto al final del ticket.
+         */
+        int alturaUsada() {
+            return y * escala;
+        }
+
+        /** Fuente del cuerpo indicado, ya ampliada a la escala de la imagen. */
+        private Font fuente(int cuerpo, boolean negrita) {
+            return new Font(TIPOGRAFIA, negrita ? Font.BOLD : Font.PLAIN, cuerpo * escala);
         }
 
         void avanzar(int puntos) {
@@ -345,22 +440,23 @@ public class ServicioTicketImagen {
 
         /** Caracteres que caben en el ancho util con ese cuerpo. */
         int caracteresDisponibles(int cuerpo) {
-            FontMetrics fm = g.getFontMetrics(new Font(TIPOGRAFIA, Font.PLAIN, cuerpo));
+            FontMetrics fm = g.getFontMetrics(fuente(cuerpo, false));
             int ancho = fm.charWidth('M');
-            return Math.max(8, ANCHO_UTIL / Math.max(1, ancho));
+            int util = ANCHO_UTIL * escala;
+            return Math.max(8, util / Math.max(1, ancho));
         }
 
         void texto(String contenido, int cuerpo, boolean centrado, boolean negrita) {
             if (contenido == null || contenido.isEmpty()) {
                 return;
             }
-            g.setFont(new Font(TIPOGRAFIA, negrita ? Font.BOLD : Font.PLAIN, cuerpo));
+            g.setFont(fuente(cuerpo, negrita));
             FontMetrics fm = g.getFontMetrics();
             int ancho = fm.stringWidth(contenido);
-            int x = centrado ? Math.max(0, (ANCHO - ancho) / 2) : MARGEN_IZQ;
+            int x = centrado ? Math.max(0, (ANCHO * escala - ancho) / 2) : MARGEN_IZQ * escala;
             // La linea base queda dentro de la caja del texto; se usa la
             // ascendente para no comer el borde superior.
-            int base = y + fm.getAscent();
+            int base = y * escala + fm.getAscent();
             g.drawString(contenido, x, base);
             y += (cuerpo > TEXTO ? INTERLINEA_TITULO : cuerpo + 6) + 1;
         }
@@ -377,12 +473,13 @@ public class ServicioTicketImagen {
 
         /** Fila de dos columnas: texto a la izquierda, importe a la derecha. */
         void fila(String izquierda, String derecha, int cuerpo, boolean negrita) {
-            g.setFont(new Font(TIPOGRAFIA, negrita ? Font.BOLD : Font.PLAIN, cuerpo));
+            g.setFont(fuente(cuerpo, negrita));
             FontMetrics fm = g.getFontMetrics();
-            int base = y + fm.getAscent();
-            g.drawString(izquierda == null ? "" : izquierda, MARGEN_IZQ, base);
+            int base = y * escala + fm.getAscent();
+            g.drawString(izquierda == null ? "" : izquierda, MARGEN_IZQ * escala, base);
             int ancho = fm.stringWidth(derecha == null ? "" : derecha);
-            g.drawString(derecha == null ? "" : derecha, ANCHO - MARGEN_DER - ancho, base);
+            g.drawString(derecha == null ? "" : derecha,
+                    (ANCHO - MARGEN_DER) * escala - ancho, base);
             y += (cuerpo > TEXTO ? INTERLINEA_TITULO : cuerpo + 6) + 1;
         }
 
@@ -392,8 +489,9 @@ public class ServicioTicketImagen {
             y += 6;
         }
 
+        /** Rectangulo negro. Las coordenadas vienen en puntos del cabezal. */
         void negro(int x, int top, int ancho, int alto) {
-            g.fillRect(x, top, ancho, alto);
+            g.fillRect(x * escala, top * escala, ancho * escala, alto * escala);
         }
     }
 }

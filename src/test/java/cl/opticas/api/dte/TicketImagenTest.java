@@ -84,10 +84,44 @@ class TicketImagenTest {
         assertThat(imagen.getHeight()).isEqualTo(ServicioTicketImagen.ALTO);
     }
 
+    @Test
+    @DisplayName("La vista previa se dibuja ampliada y con grises para el texto")
+    void vistaPreviaAmpliada() throws Exception {
+        BufferedImage impresion = leer(ticket(TimbreMuestra.xml()));
+        BufferedImage previa = leer(vistaPrevia(TimbreMuestra.xml()));
+
+        // Ampliada: un punto del cabezal pasa a varios pixeles, asi que el texto
+        // tiene mas pixeles para definir sus curvas y deja de verse dentado.
+        assertThat(previa.getWidth()).isGreaterThan(impresion.getWidth());
+
+        // La vista previa usa grises para suavizar el texto. La de impresion no
+        // puede: un cabezal de 1 bit imprime el gris como entramado.
+        assertThat(previa.getType()).isNotEqualTo(BufferedImage.TYPE_BYTE_BINARY);
+        assertThat(hayGrises(previa)).as("el suavizado necesita tonos intermedios").isTrue();
+    }
+
+    @Test
+    @DisplayName("La vista previa se recorta al contenido, sin hoja en blanco")
+    void vistaPreviaRecortada() throws Exception {
+        BufferedImage impresion = leer(ticket(TimbreMuestra.xml()));
+        BufferedImage previa = leer(vistaPrevia(TimbreMuestra.xml()));
+
+        // La hoja de impresion mide 210 mm porque el driver no acepta un alto a
+        // medida. Mostrarla entera dejaba la mayor parte de la imagen en blanco.
+        assertThat(previa.getHeight() * 1.0 / previa.getWidth())
+                .as("el ticket ocupa una fraccion de la hoja, no los 210 mm completos")
+                .isLessThan(impresion.getHeight() * 1.0 / impresion.getWidth() * 0.9);
+    }
+
     // --- Apoyo -------------------------------------------------------
 
-    private byte[] ticket(String ted) throws Exception {
-        ServicioTimbre.Codigo codigo = servicioTimbre.codigo(
+    /** Contenido a dibujar, para no repetir la construccion en cada prueba. */
+    private record Escena(ServicioTimbre.Codigo codigo, Optica optica, Orden orden,
+                          Pago pago, DocumentoTributario documento) {
+    }
+
+    private static Escena escena(String ted) {
+        ServicioTimbre.Codigo codigo = new ServicioTimbre().codigo(
                 ("<DTE><Documento>" + ted + "</Documento></DTE>")
                         .getBytes(StandardCharsets.UTF_8));
 
@@ -119,13 +153,41 @@ class TicketImagenTest {
         documento.setIvaClp(6387);
         documento.setTotalClp(40000);
 
+        return new Escena(codigo, optica, orden, pago, documento);
+    }
+
+    private byte[] ticket(String ted) throws Exception {
+        Escena e = escena(ted);
         byte[] png = new ServicioTicketImagen().generar(
-                optica, orden, null, List.of(pago), documento, codigo);
+                e.optica(), e.orden(), null, List.of(e.pago()), e.documento(), e.codigo());
 
         Path destino = Path.of("target", "ticket-imagen.png");
         Files.createDirectories(destino.getParent());
         Files.write(destino, png);
         return png;
+    }
+
+    private byte[] vistaPrevia(String ted) throws Exception {
+        Escena e = escena(ted);
+        byte[] png = new ServicioTicketImagen().generarVistaPrevia(
+                e.optica(), e.orden(), null, List.of(e.pago()), e.documento(), e.codigo());
+
+        Path destino = Path.of("target", "ticket-vista-previa.png");
+        Files.createDirectories(destino.getParent());
+        Files.write(destino, png);
+        return png;
+    }
+
+    private static boolean hayGrises(BufferedImage imagen) {
+        for (int y = 0; y < imagen.getHeight(); y++) {
+            for (int x = 0; x < imagen.getWidth(); x++) {
+                int rgb = imagen.getRGB(x, y) & 0xFFFFFF;
+                if (rgb != 0x000000 && rgb != 0xFFFFFF) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static BufferedImage leer(byte[] png) throws Exception {

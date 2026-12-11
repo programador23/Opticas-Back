@@ -584,7 +584,7 @@ public class ServicioDte {
                 documento = documentoDeMuestra(orden, cliente);
                 timbre = servicioTimbre.codigoDesdeTed(tedDeMuestra());
             }
-            return servicioTicketImagen.generar(emisor, orden, cliente,
+            return servicioTicketImagen.generarVistaPrevia(emisor, orden, cliente,
                     pagosDeMuestra(), documento, timbre);
         }
 
