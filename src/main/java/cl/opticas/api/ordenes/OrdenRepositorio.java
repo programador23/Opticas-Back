@@ -87,4 +87,34 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
     List<Orden> buscarParaGlobal(@Param("opticaId") Long opticaId,
                                  @Param("texto") String texto,
                                  org.springframework.data.domain.Pageable limite);
+
+    /**
+     * Ventas y abonos de la optica, con filtros opcionales.
+     *
+     * <p>Una venta es una orden confirmada (no cotizacion ni anulada). El
+     * filtro {@code soloConSaldo} deja las que aun esperan pago, que es la
+     * vista de cobranza. {@code texto} busca por numero de orden o por el
+     * nombre o RUT del cliente, que vive en la tabla de clientes.
+     */
+    @Query("""
+            SELECT o FROM Orden o
+            WHERE o.opticaId = :opticaId
+              AND o.estado NOT IN ('COTIZACION', 'ANULADA')
+              AND (:sucursalId IS NULL OR o.sucursalId = :sucursalId)
+              AND (:texto IS NULL OR :texto = ''
+                   OR CAST(o.numeroOrden AS string) LIKE CONCAT('%', :texto, '%')
+                   OR EXISTS (SELECT 1 FROM Cliente c
+                              WHERE c.id = o.clienteId
+                                AND (LOWER(c.nombreCompleto) LIKE LOWER(CONCAT('%', :texto, '%'))
+                                     OR c.rut LIKE CONCAT('%', :texto, '%'))))
+              AND (:soloConSaldo = FALSE
+                   OR (o.totalClp - (SELECT COALESCE(SUM(p.montoClp), 0) FROM Pago p
+                                     WHERE p.ordenId = o.id AND p.anulado = FALSE)) > 0)
+            ORDER BY o.id DESC
+            """)
+    Page<Orden> ventasConFiltros(@Param("opticaId") Long opticaId,
+                                 @Param("sucursalId") Long sucursalId,
+                                 @Param("texto") String texto,
+                                 @Param("soloConSaldo") boolean soloConSaldo,
+                                 Pageable pageable);
 }

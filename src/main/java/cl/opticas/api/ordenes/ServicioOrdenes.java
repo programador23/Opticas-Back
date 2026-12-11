@@ -146,6 +146,20 @@ public class ServicioOrdenes {
     }
 
     /**
+     * Ventas y abonos: todas las ordenes confirmadas, con su estado de pago.
+     *
+     * <p>Es la vista de cobranza y de historico. {@code soloConSaldo} deja
+     * unicamente las que aun esperan pago.
+     */
+    @Transactional(readOnly = true)
+    public Page<OrdenDto> ventas(Long opticaId, Long sucursalId, String texto,
+                                 boolean soloConSaldo, Pageable pageable) {
+        String limpio = texto == null || texto.isBlank() ? null : texto.trim();
+        return mapearPagina(ordenRepositorio.ventasConFiltros(
+                opticaId, sucursalId, limpio, soloConSaldo, pageable));
+    }
+
+    /**
      * Elimina las cotizaciones vencidas. Una cotizacion es una oferta de
      * precio: si el cliente no volvio en 24 horas, los precios ya no sirven y
      * solo ensucian el tablero.

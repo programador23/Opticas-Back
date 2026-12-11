@@ -167,13 +167,13 @@ public class ServicioTicketImagen {
 
         encabezado(pintor, optica);
         pintor.separador();
-        rotulo(pintor, documento);
+        rotulo(pintor, documento, orden, pagos);
         pintor.separador();
         receptor(pintor, orden, cliente);
         pintor.separador();
         items(pintor, orden.getItems());
         pintor.separador();
-        totales(pintor, orden, documento);
+        totales(pintor, orden, documento, pagos);
         pagos(pintor, pagos);
         if (timbre != null) {
             timbre(pintor, timbre);
@@ -228,14 +228,29 @@ public class ServicioTicketImagen {
         }
     }
 
-    private void rotulo(Pintor pintor, DocumentoTributario documento) {
+    private void rotulo(Pintor pintor, DocumentoTributario documento, Orden orden,
+                        List<Pago> pagos) {
         if (documento != null) {
             pintor.centrado("BOLETA ELECTRONICA", ROTULO, true);
             pintor.centrado("FOLIO " + documento.getFolio(), ROTULO, true);
-        } else {
-            pintor.centrado("COMPROBANTE", ROTULO, true);
-            pintor.centrado("NO FISCAL", ROTULO, true);
+            return;
         }
+        pintor.centrado("COMPROBANTE", ROTULO, true);
+        pintor.centrado("NO FISCAL", ROTULO, true);
+        // Un comprobante de abono parcial no es el respaldo de la venta
+        // completa: se rotula para que nadie lo confunda con el documento final.
+        if (saldoDe(orden, pagos) > 0) {
+            pintor.centrado("ABONO", ROTULO, true);
+        }
+    }
+
+    /** Saldo que queda por pagar segun los abonos vigentes. */
+    private static long saldoDe(Orden orden, List<Pago> pagos) {
+        long abonado = pagos == null ? 0 : pagos.stream()
+                .filter(pago -> !pago.isAnulado())
+                .mapToLong(Pago::getMontoClp)
+                .sum();
+        return Math.max(orden.getTotalClp() - abonado, 0);
     }
 
     private void receptor(Pintor pintor, Orden orden, Cliente cliente) {
@@ -270,8 +285,13 @@ public class ServicioTicketImagen {
      * son los que el SII tiene registrados. Mostrar el total actual de la orden
      * junto a un desglose de IVA del DTE daria dos cifras distintas en la misma
      * boleta. Sin boleta se usan los montos de la orden.
+     *
+     * <p>El comprobante no fiscal tambien sirve de respaldo para un abono
+     * parcial: en ese caso se muestra lo abonado y el saldo que queda, para que
+     * el cliente sepa cuanto pago y cuanto debe.
      */
-    private void totales(Pintor pintor, Orden orden, DocumentoTributario documento) {
+    private void totales(Pintor pintor, Orden orden, DocumentoTributario documento,
+                         List<Pago> pagos) {
         if (documento != null) {
             pintor.fila("Neto", clp(documento.getNetoClp()), TEXTO, false);
             pintor.fila("IVA 19%", clp(documento.getIvaClp()), TEXTO, false);
@@ -283,6 +303,16 @@ public class ServicioTicketImagen {
             pintor.fila("Descuento", "-" + clp(orden.getDescuentoClp()), TEXTO, false);
         }
         pintor.fila("TOTAL", clp(orden.getTotalClp()), TEXTO + 4, true);
+
+        long abonado = pagos == null ? 0 : pagos.stream()
+                .filter(pago -> !pago.isAnulado())
+                .mapToLong(Pago::getMontoClp)
+                .sum();
+        long saldo = Math.max(orden.getTotalClp() - abonado, 0);
+        if (saldo > 0) {
+            pintor.fila("Abonado", clp(abonado), TEXTO, false);
+            pintor.fila("SALDO PENDIENTE", clp(saldo), TEXTO + 2, true);
+        }
     }
 
     private void pagos(Pintor pintor, List<Pago> pagos) {

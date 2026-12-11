@@ -211,13 +211,14 @@ class ServicioTributarioTest {
         assertThat(capturado.getValue().isBoletasCertificadas()).isTrue();
         assertThat(capturado.getValue().isBoletasHabilitadas()).isTrue();
         assertThat(capturado.getValue().getCertificadoEn()).isNotNull();
-        // Activar las boletas apaga el comprobante: son excluyentes.
-        assertThat(capturado.getValue().isComprobanteHabilitado()).isFalse();
+        // Boleta y comprobante conviven: la boleta respalda la venta pagada
+        // completa y el comprobante los abonos parciales.
+        assertThat(capturado.getValue().isComprobanteHabilitado()).isTrue();
     }
 
     @Test
-    @DisplayName("Activar el comprobante apaga la boleta electronica")
-    void comprobanteYBoletaSonExcluyentes() {
+    @DisplayName("Activar el comprobante no apaga la boleta electronica")
+    void comprobanteYBoletaConviven() {
         DatosTributarios existente = datos();
         existente.setBoletasHabilitadas(true);
         existente.setComprobanteHabilitado(false);
@@ -237,8 +238,8 @@ class ServicioTributarioTest {
         org.mockito.Mockito.verify(datosRepositorio).save(capturado.capture());
         assertThat(capturado.getValue().isComprobanteHabilitado()).isTrue();
         assertThat(capturado.getValue().isBoletasHabilitadas())
-                .as("una venta se respalda con un solo documento")
-                .isFalse();
+                .as("la boleta sigue activa: respalda la venta pagada completa")
+                .isTrue();
     }
 
     @Test

@@ -81,7 +81,7 @@ public class ControladorBusqueda {
                     cliente.getId(),
                     cliente.getNombreCompleto(),
                     cliente.getRut(),
-                    "/meson"
+                    "/ventas?texto=" + url(cliente.getRut())
             );
         }
 
@@ -91,7 +91,9 @@ public class ControladorBusqueda {
                     orden.getId(),
                     "Orden #" + orden.getNumeroOrden(),
                     orden.getEstado().name(),
-                    "/meson"
+                    // La orden se abre en el tablero de taller, que es donde se
+                    // ve su estado de produccion y su saldo.
+                    "/taller?orden=" + orden.getId()
             );
         }
 
@@ -101,8 +103,15 @@ public class ControladorBusqueda {
                     receta.getId(),
                     "Receta folio " + (receta.getFolioLibro() == null ? "—" : receta.getFolioLibro()),
                     receta.getEstado(),
-                    "/libro-recetas?texto=" + receta.getFolioLibro()
+                    "/libro-recetas?texto=" + url(receta.getFolioLibro())
             );
+        }
+
+        /** Codifica un valor para usarlo como parametro de consulta. */
+        private static String url(Object valor) {
+            return java.net.URLEncoder.encode(
+                    valor == null ? "" : String.valueOf(valor),
+                    java.nio.charset.StandardCharsets.UTF_8);
         }
     }
 

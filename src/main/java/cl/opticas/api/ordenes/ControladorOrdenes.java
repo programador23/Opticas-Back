@@ -59,6 +59,21 @@ public class ControladorOrdenes {
         return servicioOrdenes.tablero(contextoOptica.opticaId(), contextoOptica.sucursalId());
     }
 
+    /**
+     * Ventas y abonos: historico de ordenes confirmadas con su estado de pago.
+     *
+     * @param soloConSaldo deja solo las que aun esperan pago (vista de cobranza)
+     */
+    @GetMapping("/ventas")
+    public Pagina<OrdenDto> ventas(@RequestParam(required = false) String texto,
+                                   @RequestParam(defaultValue = "false") boolean soloConSaldo,
+                                   @RequestParam(defaultValue = "0") int pagina,
+                                   @RequestParam(defaultValue = "20") int tamano) {
+        Pageable pageable = PageRequest.of(pagina, tamano);
+        return Pagina.de(servicioOrdenes.ventas(contextoOptica.opticaId(),
+                contextoOptica.sucursalId(), texto, soloConSaldo, pageable));
+    }
+
     @GetMapping("/{id}")
     public OrdenDto obtener(@PathVariable Long id) {
         return servicioOrdenes.obtener(id, contextoOptica.opticaId());
