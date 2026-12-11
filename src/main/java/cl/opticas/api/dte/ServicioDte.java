@@ -841,11 +841,10 @@ public class ServicioDte {
      * <p>Se guarda en la base y no se regenera en cada descarga: SimpleAPI no
      * almacena documentos, y cada generacion consume una peticion de la cuota.
          *
-         * <p>SimpleAPI arma la representacion impresa desde el <b>sobre</b> de
-         * envio (caratula + set de DTE), no desde el DTE suelto. Los documentos
-         * emitidos antes de guardar el sobre no pueden regenerarlo sin volver a
-         * enviarlo a SimpleAPI, asi que se responde con un error explicable en vez
-         * de mandar el XML equivocado.
+         * <p>SimpleAPI arma la representacion impresa desde el <b>DTE</b> timbrado
+         * y firmado, no desde el sobre de envio. Los documentos emitidos antes de
+         * guardar el DTE no pueden regenerarlo sin volver a timbrar, asi que se
+         * responde con un error explicable en vez de mandar el XML equivocado.
      */
     @Transactional
     public byte[] generarPdf(Long opticaId, Long documentoId) {
@@ -860,14 +859,14 @@ public class ServicioDte {
             throw ApiException.conflicto(
                     "El documento aun no fue enviado al SII. No hay PDF que generar.");
         }
-            if (documento.getXmlSobre() == null || documento.getXmlSobre().length == 0) {
+            if (documento.getXmlDte() == null || documento.getXmlDte().length == 0) {
                 throw ApiException.conflicto(
-                        "Este documento se emitio antes de guardar el sobre de envio, "
-                                + "asi que su PDF no se puede regenerar. "
-                                + "Consulte el estado ante el SII o emita la boleta de nuevo.");
+                        "Este documento no tiene el DTE guardado, asi que su PDF no se "
+                                + "puede generar. Emita la boleta de nuevo.");
             }
 
-            byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getXmlSobre());
+            byte[] pdf = clienteSimpleApi.obtenerPdf(documento.getXmlDte(),
+                    documento.getEmitidoEn().toLocalDate());
         documento.setPdfDte(pdf);
         documento.setActualizadoEn(LocalDateTime.now());
         documentoRepositorio.save(documento);

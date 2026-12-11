@@ -12,6 +12,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.UUID;
 
 /**
@@ -183,22 +184,35 @@ public class ClienteSimpleApi {
     /**
      * Genera el PDF de la boleta en formato 80mm.
      *
-     * @param sobreXml el sobre aceptado por el SII
+     * <p>El endpoint espera el <b>DTE</b> timbrado y firmado, no el sobre de
+     * envio: al mandarle el sobre responde "There is an error in XML document"
+     * porque el elemento raiz no es {@code DTE}.
+     *
+     * <p>La caratula del {@code input} exige una fecha real. Un string vacio
+     * hace que .NET falle al convertir a {@code DateTime} antes de leer el XML.
+     *
+     * @param dteXml el DTE timbrado y firmado
+     * @param fechaResolucion fecha de la resolucion del SII que autoriza el CAF
      */
-    public byte[] obtenerPdf(byte[] sobreXml) {
+    public byte[] obtenerPdf(byte[] dteXml, LocalDate fechaResolucion) {
         exigirConfigurado();
-        String json = "{\"NumeroResolucion\":0,\"UnidadSII\":\"\","
-                + "\"FechaResolucion\":\"\",\"Ejecutivo\":\"\",\"Hora\":\"\"}";
+        String json = "{\"NumeroResolucion\":0,\"UnidadSII\":\"SII\","
+                + "\"FechaResolucion\":\"" + fechaResolucion + "\","
+                + "\"Ejecutivo\":\"\",\"Hora\":\"00:00\"}";
         Multipart cuerpo = new Multipart(nuevoLimite())
                 .campo("input", json)
-                .archivo("fileEnvio", "envio.xml", sobreXml);
+                .archivo("fileEnvio", "dte.xml", dteXml);
         HttpRequest peticion = peticionMultipart(configuracion.urlVentas(),
                 "/api/v1/impresion/pdf/80mm", cuerpo, ESPERA);
         try {
             HttpResponse<byte[]> respuesta = http.send(peticion,
                     HttpResponse.BodyHandlers.ofByteArray());
             if (respuesta.statusCode() >= 400) {
-                throw ApiException.conflicto("No fue posible generar el PDF del documento");
+                String detalle = new String(respuesta.body(), StandardCharsets.UTF_8);
+                registro.warn("SimpleAPI rechazo la generacion del PDF: {} {}",
+                        respuesta.statusCode(), detalle);
+                throw ApiException.conflicto(
+                        "No fue posible generar el PDF del documento: " + detalle);
             }
             return respuesta.body();
         } catch (InterruptedException ex) {
