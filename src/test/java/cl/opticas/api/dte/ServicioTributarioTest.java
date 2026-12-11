@@ -201,7 +201,7 @@ class ServicioTributarioTest {
 
         var solicitud = new cl.opticas.api.dte.dto.SolicitudDatosTributarios(
                 "Optica Nueva SpA", "Venta de lentes", 477300, 1,
-                "Calle 1", "Providencia", true, true);
+                "Calle 1", "Providencia", true, true, null);
 
         servicio(true).guardarDatos(10L, solicitud);
 
@@ -211,6 +211,34 @@ class ServicioTributarioTest {
         assertThat(capturado.getValue().isBoletasCertificadas()).isTrue();
         assertThat(capturado.getValue().isBoletasHabilitadas()).isTrue();
         assertThat(capturado.getValue().getCertificadoEn()).isNotNull();
+        // Activar las boletas apaga el comprobante: son excluyentes.
+        assertThat(capturado.getValue().isComprobanteHabilitado()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Activar el comprobante apaga la boleta electronica")
+    void comprobanteYBoletaSonExcluyentes() {
+        DatosTributarios existente = datos();
+        existente.setBoletasHabilitadas(true);
+        existente.setComprobanteHabilitado(false);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(existente));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        var solicitud = new cl.opticas.api.dte.dto.SolicitudDatosTributarios(
+                "Optica Prueba SpA", "Venta de lentes", 477300, 1,
+                "Av. Siempre Viva 123", "Santiago", null, null, true);
+
+        servicio(true).guardarDatos(10L, solicitud);
+
+        var capturado = org.mockito.ArgumentCaptor.forClass(DatosTributarios.class);
+        org.mockito.Mockito.verify(datosRepositorio).save(capturado.capture());
+        assertThat(capturado.getValue().isComprobanteHabilitado()).isTrue();
+        assertThat(capturado.getValue().isBoletasHabilitadas())
+                .as("una venta se respalda con un solo documento")
+                .isFalse();
     }
 
     @Test

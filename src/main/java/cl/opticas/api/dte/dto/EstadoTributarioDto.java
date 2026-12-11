@@ -35,7 +35,9 @@ public record EstadoTributarioDto(
             Long pruebaFolio,
             String pruebaEstado,
             String pruebaMensaje,
-            LocalDateTime certificadoEn
+            LocalDateTime certificadoEn,
+            /** Imprime comprobante de venta no fiscal. Excluyente con boletas. */
+            boolean comprobanteHabilitado
     ) {
         public static Datos de(DatosTributarios d) {
             if (d == null) return null;
@@ -44,7 +46,7 @@ public record EstadoTributarioDto(
                     d.isBoletasCertificadas(), d.isBoletasHabilitadas(),
                     d.isBoletasVerificadas(), d.getVerificadoEn(),
                     d.getPruebaFolio(), d.getPruebaEstado(), d.getPruebaMensaje(),
-                    d.getCertificadoEn());
+                    d.getCertificadoEn(), d.isComprobanteHabilitado());
         }
     }
 

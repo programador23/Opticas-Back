@@ -66,16 +66,25 @@ public class ControladorDte {
      * Disponibilidad del modulo de boletas. Lo consulta cualquier usuario de
      * mostrador para saber si debe ofrecer la emision; el detalle tributario
      * completo sigue reservado al administrador.
+         *
+         * <p>Incluye el interruptor del comprobante no fiscal porque el meson
+         * necesita saber con que documento respaldar la venta, y los dos modos son
+         * excluyentes.
      */
     @GetMapping("/mi-optica/boletas-habilitadas")
     public DisponibilidadBoletas disponibilidad() {
         contextoOptica.exigirMostrador();
         EstadoTributarioDto estado = servicioTributario.estado(contextoOptica.opticaId());
-        return new DisponibilidadBoletas(
-                estado.datos() != null && estado.datos().boletasHabilitadas());
+            boolean boletas = estado.datos() != null && estado.datos().boletasHabilitadas();
+            boolean comprobante = estado.datos() == null || estado.datos().comprobanteHabilitado();
+            return new DisponibilidadBoletas(boletas, comprobante);
     }
 
-    public record DisponibilidadBoletas(boolean habilitadas) {
+        /**
+         * @param habilitadas           emite boleta electronica ante el SII
+         * @param comprobanteHabilitado imprime comprobante de venta no fiscal
+         */
+        public record DisponibilidadBoletas(boolean habilitadas, boolean comprobanteHabilitado) {
     }
 
     @PutMapping("/mi-optica/tributario")

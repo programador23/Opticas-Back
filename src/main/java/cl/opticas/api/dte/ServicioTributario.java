@@ -134,6 +134,19 @@ public class ServicioTributario {
         if (solicitud.boletasHabilitadas() != null) {
             datos.setBoletasHabilitadas(solicitud.boletasHabilitadas());
         }
+        // Los dos modos son excluyentes: una venta se respalda con boleta
+        // electronica o con comprobante interno, no con los dos. Si el cliente
+        // activa uno, el otro se apaga en la misma operacion para que no queden
+        // inconsistentes.
+        if (solicitud.comprobanteHabilitado() != null) {
+            datos.setComprobanteHabilitado(solicitud.comprobanteHabilitado());
+            if (solicitud.comprobanteHabilitado()) {
+                datos.setBoletasHabilitadas(false);
+            }
+        }
+        if (solicitud.boletasHabilitadas() != null && solicitud.boletasHabilitadas()) {
+            datos.setComprobanteHabilitado(false);
+        }
         datos.setActualizadaEn(LocalDateTime.now());
         datosRepositorio.save(datos);
         return estado(opticaId);

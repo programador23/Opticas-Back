@@ -32,6 +32,12 @@ public record SolicitudDatosTributarios(
 
         Boolean boletasCertificadas,
 
-        Boolean boletasHabilitadas
+        Boolean boletasHabilitadas,
+
+        /**
+         * Imprime comprobante de venta no fiscal. Excluyente con
+         * {@code boletasHabilitadas}: activar uno apaga el otro.
+         */
+        Boolean comprobanteHabilitado
 ) {
 }

@@ -52,6 +52,17 @@ public class DatosTributarios {
     private boolean boletasHabilitadas;
 
     /**
+     * La optica imprime comprobante de venta no fiscal.
+     *
+     * <p>Es excluyente con {@link #boletasHabilitadas}: una venta se respalda
+     * con boleta electronica o con comprobante interno, no con los dos. Emitir
+     * ambos declararia dos veces el mismo monto, y el comprobante mostraria una
+     * cifra que el SII ya tiene registrada en la boleta.
+     */
+    @Column(name = "comprobante_habilitado", nullable = false)
+    private boolean comprobanteHabilitado = true;
+
+    /**
      * La optica ya emitio una boleta de prueba y el SII la acepto. Es el unico
      * requisito que autoriza la emision real: el interruptor solo declara la
      * intencion de usar boletas.
@@ -157,6 +168,14 @@ public class DatosTributarios {
 
     public void setBoletasVerificadas(boolean boletasVerificadas) {
         this.boletasVerificadas = boletasVerificadas;
+    }
+
+    public boolean isComprobanteHabilitado() {
+        return comprobanteHabilitado;
+    }
+
+    public void setComprobanteHabilitado(boolean comprobanteHabilitado) {
+        this.comprobanteHabilitado = comprobanteHabilitado;
     }
 
     public LocalDateTime getVerificadoEn() {
