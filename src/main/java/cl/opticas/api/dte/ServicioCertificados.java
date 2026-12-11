@@ -5,9 +5,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.Key;
 import java.security.KeyStore;
+import java.security.Security;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Enumeration;
@@ -24,6 +28,9 @@ public class ServicioCertificados {
 
     /** Un .pfx con cadena completa rara vez pasa de 20 KB. */
     static final long TAMANO_MAXIMO = 1024 * 1024;
+
+    /** Fuerza al JDK a escribir PKCS#12 en el formato antiguo (3DES). */
+    private static final String PROPIEDAD_LEGACY = "keystore.pkcs12.legacy";
 
     private final CertificadoEmisorRepositorio repositorio;
     private final CifradoCertificado cifrado;
@@ -68,10 +75,16 @@ public class ServicioCertificados {
                     "El certificado esta vencido desde el " + vence);
         }
 
+        // SimpleAPI corre sobre .NET y no puede leer el PKCS#12 moderno que
+        // escribe el JDK 17 (PBES2 + AES-256). Con ese formato responde
+        // "The specified network password is not correct" aunque la clave sea
+        // correcta. Se reencodea a PKCS#12 legacy (3DES) al guardarlo.
+        byte[] compatible = aLegacy(contenido, clavePfx);
+
         CertificadoEmisor certificado = repositorio.findById(opticaId)
                 .orElseGet(CertificadoEmisor::new);
         certificado.setOpticaId(opticaId);
-        certificado.setArchivoCifrado(cifrado.cifrar(contenido));
+        certificado.setArchivoCifrado(cifrado.cifrar(compatible));
         certificado.setNombreArchivo(nombreSeguro(archivo.getOriginalFilename()));
         certificado.setClaveCifrada(cifrado.cifrarTexto(clavePfx));
         certificado.setVenceEn(vence);
@@ -106,6 +119,58 @@ public class ServicioCertificados {
     public void eliminar(Long opticaId) {
         if (repositorio.existsById(opticaId)) {
             repositorio.deleteById(opticaId);
+        }
+    }
+
+    /**
+     * Reencodea el PKCS#12 al formato legacy (3DES) que entiende .NET.
+     *
+     * <p>El JDK 17 escribe PKCS#12 con PBES2/AES-256 por defecto. SimpleAPI,
+     * que corre sobre .NET Framework, no soporta ese esquema y falla al abrir
+     * el keystore con un error de contrasena. El property
+     * {@code keystore.pkcs12.legacy} hace que el JDK use el formato antiguo.
+     *
+     * <p>Se fija con {@link System#setProperty} y no con
+     * {@link Security#setProperty}: el proveedor lee la propiedad del sistema,
+     * y solo se respeta si se define antes de la primera carga de un
+     * PKCS#12 en la JVM.
+     *
+     * <p>Si el archivo ya viene en formato legacy, el reencodeo es inocuo.
+     */
+    private byte[] aLegacy(byte[] pfx, String clave) {
+        String previo = System.getProperty(PROPIEDAD_LEGACY);
+        System.setProperty(PROPIEDAD_LEGACY, "true");
+        try {
+            char[] password = clave.toCharArray();
+            KeyStore origen = KeyStore.getInstance("PKCS12");
+            origen.load(new ByteArrayInputStream(pfx), password);
+
+            KeyStore copia = KeyStore.getInstance("PKCS12");
+            copia.load(null, password);
+            Enumeration<String> alias = origen.aliases();
+            while (alias.hasMoreElements()) {
+                String nombre = alias.nextElement();
+                if (origen.isKeyEntry(nombre)) {
+                    Key llave = origen.getKey(nombre, password);
+                    copia.setKeyEntry(nombre, llave, password,
+                            origen.getCertificateChain(nombre));
+                } else {
+                    copia.setCertificateEntry(nombre, origen.getCertificate(nombre));
+                }
+            }
+
+            ByteArrayOutputStream salida = new ByteArrayOutputStream();
+            copia.store(salida, password);
+            return salida.toByteArray();
+        } catch (Exception ex) {
+            throw ApiException.solicitudInvalida(
+                    "No fue posible abrir el certificado. Verifique el archivo y la contrasena.");
+        } finally {
+            if (previo == null) {
+                System.clearProperty(PROPIEDAD_LEGACY);
+            } else {
+                System.setProperty(PROPIEDAD_LEGACY, previo);
+            }
         }
     }
 
