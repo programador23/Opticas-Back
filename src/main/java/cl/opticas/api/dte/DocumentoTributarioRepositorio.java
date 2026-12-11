@@ -19,6 +19,16 @@ public interface DocumentoTributarioRepositorio extends JpaRepository<DocumentoT
 
     Page<DocumentoTributario> findByOpticaIdOrderByEmitidoEnDesc(Long opticaId, Pageable pageable);
 
+    /** Listado filtrado por estado y/o tipo de documento. */
+    Page<DocumentoTributario> findByOpticaIdAndEstadoOrderByEmitidoEnDesc(
+            Long opticaId, String estado, Pageable pageable);
+
+    Page<DocumentoTributario> findByOpticaIdAndTipoDteOrderByEmitidoEnDesc(
+            Long opticaId, Integer tipoDte, Pageable pageable);
+
+    Page<DocumentoTributario> findByOpticaIdAndEstadoAndTipoDteOrderByEmitidoEnDesc(
+            Long opticaId, String estado, Integer tipoDte, Pageable pageable);
+
     /** Nota de credito vigente que anula un documento. */
     Optional<DocumentoTributario> findFirstByOpticaIdAndReferenciaTipoDteAndReferenciaFolioAndEstadoNot(
             Long opticaId, Integer referenciaTipoDte, Long referenciaFolio, String estado);

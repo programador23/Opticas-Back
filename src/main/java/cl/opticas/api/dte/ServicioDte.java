@@ -699,11 +699,37 @@ public class ServicioDte {
      */
     @Transactional(readOnly = true)
     public PaginaDocumentos listar(Long opticaId, int pagina, int tamano) {
+        return listar(opticaId, pagina, tamano, null, null);
+    }
+
+    /**
+     * Listado paginado con filtros opcionales de estado y tipo de documento.
+     * Los filtros vacios se ignoran, de modo que el listado sin filtros sigue
+     * siendo el historico completo.
+     */
+    @Transactional(readOnly = true)
+    public PaginaDocumentos listar(Long opticaId, int pagina, int tamano,
+                                   String estado, Integer tipoDte) {
         int tam = Math.min(Math.max(tamano, 1), 100);
         Pageable paginacion = PageRequest.of(Math.max(pagina, 0), tam,
                 Sort.by(Sort.Direction.DESC, "emitidoEn"));
-        Page<DocumentoTributario> resultado = documentoRepositorio
-                .findByOpticaIdOrderByEmitidoEnDesc(opticaId, paginacion);
+
+        String estadoFiltro = (estado == null || estado.isBlank()) ? null : estado.trim();
+        Page<DocumentoTributario> resultado;
+        if (estadoFiltro != null && tipoDte != null) {
+            resultado = documentoRepositorio
+                    .findByOpticaIdAndEstadoAndTipoDteOrderByEmitidoEnDesc(
+                            opticaId, estadoFiltro, tipoDte, paginacion);
+        } else if (estadoFiltro != null) {
+            resultado = documentoRepositorio.findByOpticaIdAndEstadoOrderByEmitidoEnDesc(
+                    opticaId, estadoFiltro, paginacion);
+        } else if (tipoDte != null) {
+            resultado = documentoRepositorio.findByOpticaIdAndTipoDteOrderByEmitidoEnDesc(
+                    opticaId, tipoDte, paginacion);
+        } else {
+            resultado = documentoRepositorio
+                    .findByOpticaIdOrderByEmitidoEnDesc(opticaId, paginacion);
+        }
 
         List<DocumentoDto> contenido = resultado.getContent().stream()
                 .map(d -> DocumentoDto.de(d, numeroOrdenDe(d)))
