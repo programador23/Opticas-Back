@@ -15,6 +15,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -177,6 +178,18 @@ class AnulacionBoletaTest {
         assertThatThrownBy(() -> servicio.anular(10L, 1L, "Error"))
                 .isInstanceOf(ApiException.class)
                 .hasMessageContaining("ya tiene una nota de credito");
+    }
+
+    @Test
+    @DisplayName("Sin CAF tipo 61 avisa antes de reservar el folio")
+    void sinCafNotaCreditoNoReservaFolio() {
+        when(folios.disponibles(10L, DocumentoTributario.NOTA_CREDITO)).thenReturn(0L);
+
+        assertThatThrownBy(() -> servicio.anular(10L, 1L, "Error"))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("No hay folios de nota de credito");
+
+        verify(folios, never()).reservarSiguiente(anyLong(), anyInt());
     }
 
     @Test

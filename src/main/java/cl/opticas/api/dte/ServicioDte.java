@@ -384,6 +384,15 @@ public class ServicioDte {
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
 
+        // Sin un CAF del tipo 61 la nota no se puede timbrar. Se avisa antes de
+        // reservar el folio, con la instruccion concreta en vez de un error
+        // generico de "no hay CAF".
+        if (servicioFolios.disponibles(opticaId, DocumentoTributario.NOTA_CREDITO) <= 0) {
+            throw ApiException.conflicto(
+                    "No hay folios de nota de credito (tipo 61). Descargue un CAF de ese "
+                            + "tipo en Ajustes antes de anular.");
+        }
+
         long folio = servicioFolios.reservarSiguiente(
                 opticaId, DocumentoTributario.NOTA_CREDITO);
 
@@ -410,14 +419,6 @@ public class ServicioDte {
 
         byte[] certificado = servicioCertificados.archivoDescifrado(opticaId);
         String clave = servicioCertificados.claveDescifrada(opticaId);
-        // Sin un CAF del tipo 61 la nota no se puede timbrar. Se avisa antes de
-        // reservar el folio, con la instruccion concreta en vez de un error
-        // generico de "no hay CAF".
-        if (servicioFolios.disponibles(opticaId, DocumentoTributario.NOTA_CREDITO) <= 0) {
-            throw ApiException.conflicto(
-                    "No hay folios de nota de credito (tipo 61). Descargue un CAF de ese "
-                            + "tipo en Ajustes antes de anular.");
-        }
         byte[] caf = servicioFolios.cafVigente(opticaId, DocumentoTributario.NOTA_CREDITO);
 
         String jsonDte = construirJsonNotaCredito(optica, datos, nota, original, clave);
