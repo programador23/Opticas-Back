@@ -35,8 +35,10 @@ public record SolicitudDatosTributarios(
         Boolean boletasHabilitadas,
 
         /**
-         * Imprime comprobante de venta no fiscal. Excluyente con
-         * {@code boletasHabilitadas}: activar uno apaga el otro.
+         * Imprime comprobante de venta no fiscal. Convive con
+         * {@code boletasHabilitadas}: la boleta respalda la venta pagada
+         * completa y el comprobante respalda los abonos parciales, que no
+         * pueden emitir boleta porque el SII exige el total pagado.
          */
         Boolean comprobanteHabilitado
 ) {

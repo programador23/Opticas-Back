@@ -9,13 +9,19 @@ import cl.opticas.api.auth.ServicioGoogle;
 import cl.opticas.api.clientes.ClienteRepositorio;
 import cl.opticas.api.clinica.AtencionClinicaRepositorio;
 import cl.opticas.api.correlativos.CorrelativoRepositorio;
+import cl.opticas.api.dte.CertificadoEmisorRepositorio;
+import cl.opticas.api.dte.DatosTributariosRepositorio;
+import cl.opticas.api.dte.DocumentoTributarioRepositorio;
+import cl.opticas.api.dte.FolioCafRepositorio;
 import cl.opticas.api.opticas.dto.OpticaDto;
 import cl.opticas.api.opticas.dto.SolicitudActualizacionOptica;
 import cl.opticas.api.opticas.dto.SolicitudOptica;
 import cl.opticas.api.ordenes.OrdenRepositorio;
+import cl.opticas.api.ordenes.PagoRepositorio;
 import cl.opticas.api.pagos.PagoSuscripcionRepositorio;
 import cl.opticas.api.productos.ProductoRepositorio;
 import cl.opticas.api.recetas.RecetaRepositorio;
+import cl.opticas.api.suscripciones.PlanHistorialRepositorio;
 import cl.opticas.api.suscripciones.ServicioSuscripciones;
 import cl.opticas.api.suscripciones.SuscripcionRepositorio;
 import cl.opticas.api.suscripciones.dto.SuscripcionDto;
@@ -49,7 +55,13 @@ public class ServicioOpticas {
     private final AtencionClinicaRepositorio atencionRepositorio;
     private final CitaRepositorio citaRepositorio;
     private final OrdenRepositorio ordenRepositorio;
+    private final PagoRepositorio pagoRepositorio;
+    private final DocumentoTributarioRepositorio documentosTributariosRepositorio;
+    private final FolioCafRepositorio folioCafRepositorio;
+    private final CertificadoEmisorRepositorio certificadoEmisorRepositorio;
+    private final DatosTributariosRepositorio datosTributariosRepositorio;
     private final PagoSuscripcionRepositorio pagoSuscripcionRepositorio;
+    private final PlanHistorialRepositorio planHistorialRepositorio;
     private final SuscripcionRepositorio suscripcionRepositorio;
     private final ProfesionalRepositorio profesionalRepositorio;
     private final ClienteRepositorio clienteRepositorio;
@@ -67,7 +79,13 @@ public class ServicioOpticas {
                            AtencionClinicaRepositorio atencionRepositorio,
                            CitaRepositorio citaRepositorio,
                            OrdenRepositorio ordenRepositorio,
+                           PagoRepositorio pagoRepositorio,
+                           DocumentoTributarioRepositorio documentosTributariosRepositorio,
+                           FolioCafRepositorio folioCafRepositorio,
+                           CertificadoEmisorRepositorio certificadoEmisorRepositorio,
+                           DatosTributariosRepositorio datosTributariosRepositorio,
                            PagoSuscripcionRepositorio pagoSuscripcionRepositorio,
+                           PlanHistorialRepositorio planHistorialRepositorio,
                            SuscripcionRepositorio suscripcionRepositorio,
                            ProfesionalRepositorio profesionalRepositorio,
                            ClienteRepositorio clienteRepositorio,
@@ -84,7 +102,13 @@ public class ServicioOpticas {
         this.atencionRepositorio = atencionRepositorio;
         this.citaRepositorio = citaRepositorio;
         this.ordenRepositorio = ordenRepositorio;
+        this.pagoRepositorio = pagoRepositorio;
+        this.documentosTributariosRepositorio = documentosTributariosRepositorio;
+        this.folioCafRepositorio = folioCafRepositorio;
+        this.certificadoEmisorRepositorio = certificadoEmisorRepositorio;
+        this.datosTributariosRepositorio = datosTributariosRepositorio;
         this.pagoSuscripcionRepositorio = pagoSuscripcionRepositorio;
+        this.planHistorialRepositorio = planHistorialRepositorio;
         this.suscripcionRepositorio = suscripcionRepositorio;
         this.profesionalRepositorio = profesionalRepositorio;
         this.clienteRepositorio = clienteRepositorio;
@@ -229,9 +253,21 @@ public class ServicioOpticas {
         }
 
         // Orden inverso a las FK. Cada tabla hija antes que su padre.
-        recetaRepositorio.deleteByOpticaId(opticaId);
-        atencionRepositorio.deleteByOpticaId(opticaId);
+        //
+        // Las tablas que apuntan a `ordenes` sin cascada (pagos y documentos
+        // tributarios) van primero: borrar la orden antes rompe la clave
+        // foranea. Los usuarios se borran antes que las sucursales porque
+        // `usuarios.sucursal_id` las referencia.
+        //
+        // `citas`, `atenciones_clinicas` y `recetas` forman un ciclo de FK
+        // (citas.receta_id, recetas.atencion_id, atenciones.cita_id). Las dos
+        // ultimas estan vacias por la validacion de arriba, asi que basta con
+        // borrar las citas primero para romper el ciclo.
+        documentosTributariosRepositorio.deleteByOpticaId(opticaId);
+        pagoRepositorio.deleteByOpticaId(opticaId);
         citaRepositorio.deleteByOpticaId(opticaId);
+        atencionRepositorio.deleteByOpticaId(opticaId);
+        recetaRepositorio.deleteByOpticaId(opticaId);
         ordenRepositorio.deleteByOpticaId(opticaId);
         pagoSuscripcionRepositorio.deleteByOpticaId(opticaId);
         suscripcionRepositorio.deleteByOpticaId(opticaId);
@@ -239,8 +275,16 @@ public class ServicioOpticas {
         correlativoRepositorio.deleteBySucursalOpticaId(opticaId);
         clienteRepositorio.deleteByOpticaId(opticaId);
         productoRepositorio.deleteByOpticaId(opticaId);
-        sucursalRepositorio.deleteByOpticaId(opticaId);
+        // El historial de planes es global y referencia al usuario: se
+        // desvincula antes de borrarlo, o la FK impide eliminar la optica.
+        planHistorialRepositorio.desvincularUsuariosDeOptica(opticaId);
         usuarioRepositorio.deleteByOpticaId(opticaId);
+        sucursalRepositorio.deleteByOpticaId(opticaId);
+        // Configuracion tributaria: referencia a la optica y no cuelga de
+        // ninguna otra tabla, pero sin borrarla la optica no se puede eliminar.
+        folioCafRepositorio.deleteByOpticaId(opticaId);
+        certificadoEmisorRepositorio.deleteByOpticaId(opticaId);
+        datosTributariosRepositorio.deleteByOpticaId(opticaId);
         opticaRepositorio.delete(optica);
     }
 

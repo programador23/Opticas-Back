@@ -3,6 +3,9 @@ package cl.opticas.api.dte;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -42,4 +45,12 @@ public interface DocumentoTributarioRepositorio extends JpaRepository<DocumentoT
     /** Documentos en vuelo de una optica, para la sincronizacion manual. */
     List<DocumentoTributario> findByOpticaIdAndEstadoAndTrackIdIsNotNullOrderByIdAsc(
             Long opticaId, String estado);
+
+    /**
+     * Borra los documentos de la optica. Va antes que las ordenes: la columna
+     * {@code orden_id} las referencia sin cascada.
+     */
+    @Modifying
+    @Query("DELETE FROM DocumentoTributario d WHERE d.opticaId = :opticaId")
+    void deleteByOpticaId(@Param("opticaId") Long opticaId);
 }

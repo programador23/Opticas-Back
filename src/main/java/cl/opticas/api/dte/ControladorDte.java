@@ -75,8 +75,9 @@ public class ControladorDte {
      * completo sigue reservado al administrador.
          *
          * <p>Incluye el interruptor del comprobante no fiscal porque el meson
-         * necesita saber con que documento respaldar la venta, y los dos modos son
-         * excluyentes.
+         * necesita saber con que documento respaldar la venta. Boleta y
+         * comprobante conviven: la boleta respalda la venta pagada completa y
+         * el comprobante los abonos parciales.
      */
     @GetMapping("/mi-optica/boletas-habilitadas")
     public DisponibilidadBoletas disponibilidad() {

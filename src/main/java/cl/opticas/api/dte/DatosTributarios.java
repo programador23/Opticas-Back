@@ -54,10 +54,10 @@ public class DatosTributarios {
     /**
      * La optica imprime comprobante de venta no fiscal.
      *
-     * <p>Es excluyente con {@link #boletasHabilitadas}: una venta se respalda
-     * con boleta electronica o con comprobante interno, no con los dos. Emitir
-     * ambos declararia dos veces el mismo monto, y el comprobante mostraria una
-     * cifra que el SII ya tiene registrada en la boleta.
+     * <p>Convive con {@link #boletasHabilitadas}: la boleta respalda la venta
+     * pagada completa y el comprobante respalda los abonos parciales, que no
+     * pueden emitir boleta porque el SII exige el total pagado. Una venta
+     * pagada completa no imprime comprobante si ya tiene boleta.
      */
     @Column(name = "comprobante_habilitado", nullable = false)
     private boolean comprobanteHabilitado = true;

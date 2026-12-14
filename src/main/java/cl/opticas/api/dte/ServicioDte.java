@@ -612,6 +612,13 @@ public class ServicioDte {
         if (documentoId != null) {
             documento = documentoRepositorio.findByIdAndOpticaId(documentoId, opticaId)
                     .orElseThrow(() -> ApiException.noEncontrado("Documento no encontrado"));
+            // El documento tiene que ser de esta orden: si no, el ticket de una
+            // venta saldria con el folio y el timbre de otra.
+            if (documento.getOrdenId() == null
+                    || !documento.getOrdenId().equals(orden.getId())) {
+                throw ApiException.solicitudInvalida(
+                        "El documento no corresponde a la orden indicada");
+            }
             if (documento.getXmlDte() != null && documento.getXmlDte().length > 0) {
                 timbre = servicioTimbre.codigo(documento.getXmlDte());
             }
