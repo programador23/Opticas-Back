@@ -49,7 +49,7 @@ public class ControladorSuscripciones {
                                   @Valid @RequestBody SolicitudActivacion solicitud) {
         contextoOptica.exigirMaster();
         return servicioSuscripciones.activar(opticaId, solicitud.planCodigo(),
-                Ciclo.valueOf(solicitud.ciclo()));
+                solicitud.ciclo() == null ? null : Ciclo.valueOf(solicitud.ciclo()));
     }
 
     /** Todas las suscripciones, con filtros opcionales. Solo lo usa el master. */
@@ -86,8 +86,12 @@ public class ControladorSuscripciones {
     public record SolicitudActivacion(
             @NotBlank(message = "Debe indicar el plan")
             String planCodigo,
-            @NotNull(message = "Debe indicar el ciclo")
-            @Pattern(regexp = "MENSUAL|ANUAL", message = "El ciclo debe ser MENSUAL o ANUAL")
+            /**
+             * Ciclo de cobro. En planes permanentes puede omitirse: el backend
+             * deduce PERMANENTE del plan.
+             */
+            @Pattern(regexp = "MENSUAL|ANUAL|PERMANENTE",
+                    message = "El ciclo debe ser MENSUAL, ANUAL o PERMANENTE")
             String ciclo
     ) {
     }

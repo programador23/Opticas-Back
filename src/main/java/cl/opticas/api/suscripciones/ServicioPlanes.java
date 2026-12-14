@@ -72,6 +72,10 @@ public class ServicioPlanes {
                 solicitud.precioMensualClp(), usuarioId);
         registrar(cambios, plan.getId(), "precioAnualClp", plan.getPrecioAnualClp(),
                 solicitud.precioAnualClp(), usuarioId);
+        registrar(cambios, plan.getId(), "permanente", plan.isPermanente(),
+                solicitud.permanente(), usuarioId);
+        registrar(cambios, plan.getId(), "precioPermanenteClp", plan.getPrecioPermanenteClp(),
+                solicitud.precioPermanenteClp(), usuarioId);
         registrar(cambios, plan.getId(), "maxUsuarios", plan.getMaxUsuarios(),
                 solicitud.maxUsuarios(), usuarioId);
         registrar(cambios, plan.getId(), "destacado", plan.isDestacado(), solicitud.destacado(),
@@ -146,6 +150,11 @@ public class ServicioPlanes {
         return plan.getPrecioAnualClp();
     }
 
+    /** Precio de lista del plan permanente. */
+    public static long precioPermanente(Plan plan) {
+        return plan.getPrecioPermanenteClp() == null ? 0 : plan.getPrecioPermanenteClp();
+    }
+
     private static boolean ofertaVigente(Plan plan, LocalDate hoy) {
         return plan.getOfertaHasta() == null || !hoy.isAfter(plan.getOfertaHasta());
     }
@@ -155,6 +164,8 @@ public class ServicioPlanes {
         plan.setDescripcion(limpiar(solicitud.descripcion()));
         plan.setPrecioMensualClp(solicitud.precioMensualClp());
         plan.setPrecioAnualClp(solicitud.precioAnualClp());
+        plan.setPermanente(solicitud.permanente());
+        plan.setPrecioPermanenteClp(solicitud.permanente() ? solicitud.precioPermanenteClp() : null);
         plan.setMaxUsuarios(solicitud.maxUsuarios());
         plan.setDestacado(solicitud.destacado());
         plan.setOrden(solicitud.orden());
@@ -165,6 +176,21 @@ public class ServicioPlanes {
     }
 
     private void validarPrecios(SolicitudPlan solicitud) {
+        if (solicitud.permanente()) {
+            if (solicitud.precioPermanenteClp() == null) {
+                throw ApiException.solicitudInvalida(
+                        "Debe indicar el precio del plan permanente");
+            }
+            if (solicitud.precioPermanenteClp() <= 0) {
+                throw ApiException.solicitudInvalida(
+                        "El precio del plan permanente debe ser mayor a cero");
+            }
+            if (solicitud.ofertaMensualClp() != null || solicitud.ofertaAnualClp() != null) {
+                throw ApiException.solicitudInvalida(
+                        "Un plan permanente no admite ofertas mensuales ni anuales");
+            }
+            return;
+        }
         if (solicitud.ofertaMensualClp() != null
                 && solicitud.ofertaMensualClp() > solicitud.precioMensualClp()) {
             throw ApiException.solicitudInvalida(

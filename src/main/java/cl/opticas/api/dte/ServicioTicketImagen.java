@@ -258,6 +258,12 @@ public class ServicioTicketImagen {
         pintor.texto("Orden N\u00b0 " + orden.getNumeroOrden(), TEXTO, false, false);
         String nombre = cliente != null ? cliente.getNombreCompleto() : null;
         String rut = cliente != null ? cliente.getRut() : null;
+        // Sin cliente registrado la venta es a consumidor final: se muestra el
+        // RUT generico que lleva la boleta, para que el ticket calce con ella.
+        if (orden.getClienteId() == null) {
+            nombre = "Consumidor final";
+            rut = "66666666-6";
+        }
         pintor.parrafo("Cliente: " + (nombre == null || nombre.isBlank() ? "-" : nombre),
                 TEXTO, false, false);
         if (rut != null && !rut.isBlank()) {

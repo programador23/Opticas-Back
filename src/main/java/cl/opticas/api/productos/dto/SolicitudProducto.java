@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-/** Alta y edicion de inventario (armazones, cristales en stock, accesorios). */
+/** Alta y edicion de inventario (armazones, cristales en stock, accesorios, lentes de sol). */
 public record SolicitudProducto(
         @Size(max = 60)
         String sku,

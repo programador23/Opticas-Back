@@ -24,6 +24,8 @@ class ServicioTributarioTest {
     private final ServicioCertificados certificados = mock(ServicioCertificados.class);
     private final cl.opticas.api.suscripciones.ServicioSuscripciones suscripciones =
             mock(cl.opticas.api.suscripciones.ServicioSuscripciones.class);
+    private final cl.opticas.api.opticas.OpticaRepositorio opticaRepositorio =
+            mock(cl.opticas.api.opticas.OpticaRepositorio.class);
 
     private ServicioTributario servicio(boolean apiConfigurada) {
         return servicio(apiConfigurada, true);
@@ -36,7 +38,7 @@ class ServicioTributarioTest {
                 "CERTIFICACION");
         when(suscripciones.tienePlanPagado(anyLong())).thenReturn(planPagado);
         return new ServicioTributario(datosRepositorio, certificadoRepositorio,
-                folioRepositorio, certificados, api, suscripciones);
+                folioRepositorio, certificados, api, suscripciones, opticaRepositorio);
     }
 
     private DatosTributarios datos() {
@@ -212,8 +214,9 @@ class ServicioTributarioTest {
         assertThat(capturado.getValue().isBoletasHabilitadas()).isTrue();
         assertThat(capturado.getValue().getCertificadoEn()).isNotNull();
         // Boleta y comprobante conviven: la boleta respalda la venta pagada
-        // completa y el comprobante los abonos parciales.
-        assertThat(capturado.getValue().isComprobanteHabilitado()).isTrue();
+        // completa y el comprobante los abonos parciales. En una cuenta nueva
+        // el comprobante parte desactivado hasta que el dueno lo active.
+        assertThat(capturado.getValue().isComprobanteHabilitado()).isFalse();
     }
 
     @Test
@@ -240,6 +243,115 @@ class ServicioTributarioTest {
         assertThat(capturado.getValue().isBoletasHabilitadas())
                 .as("la boleta sigue activa: respalda la venta pagada completa")
                 .isTrue();
+    }
+
+    @Test
+    @DisplayName("Apagar el comprobante funciona aunque los datos del SII esten incompletos")
+    void apagaComprobanteSinDatosCompletos() {
+        DatosTributarios existente = new DatosTributarios();
+        existente.setOpticaId(10L);
+        existente.setRazonSocial("Optica Mirada Sur");
+        existente.setGiroSii("");
+        existente.setActeco(0);
+        existente.setDireccion("Calle Freire 456");
+        existente.setComuna("Concepcion");
+        existente.setComprobanteHabilitado(true);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(existente));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        EstadoTributarioDto estado = servicio(true).actualizarInterruptores(10L, null, false);
+
+        assertThat(existente.isComprobanteHabilitado()).isFalse();
+        assertThat(estado.datos().comprobanteHabilitado()).isFalse();
+        assertThat(estado.puedeEmitir()).isFalse();
+        assertThat(estado.motivo()).contains("Complete los datos tributarios");
+    }
+
+    @Test
+    @DisplayName("Cambiar un interruptor no pisa los datos del emisor ya guardados")
+    void interruptorNoPisaDatosDelEmisor() {
+        DatosTributarios existente = datos();
+        existente.setComprobanteHabilitado(true);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(existente));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        servicio(true).actualizarInterruptores(10L, null, false);
+
+        assertThat(existente.isComprobanteHabilitado()).isFalse();
+        assertThat(existente.getRazonSocial()).isEqualTo("Optica Prueba SpA");
+        assertThat(existente.getActeco()).isEqualTo(477300);
+        assertThat(existente.isBoletasHabilitadas()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Sin fila tributaria el interruptor crea una con los datos de Mi optica")
+    void interruptorCreaFilaDesdeOptica() {
+        var guardada = new java.util.concurrent.atomic.AtomicReference<DatosTributarios>();
+        when(datosRepositorio.findById(10L)).thenAnswer(inv -> Optional.ofNullable(guardada.get()));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> {
+            guardada.set(inv.getArgument(0));
+            return inv.getArgument(0);
+        });
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+        cl.opticas.api.opticas.Optica optica = new cl.opticas.api.opticas.Optica();
+        optica.setId(10L);
+        optica.setNombre("Optica Mirada Sur");
+        optica.setRazonSocial("Optica Mirada Sur SpA");
+        optica.setDireccion("Calle Freire 456");
+        optica.setComuna("Concepcion");
+        when(opticaRepositorio.findById(10L)).thenReturn(Optional.of(optica));
+
+        EstadoTributarioDto estado = servicio(true).actualizarInterruptores(10L, null, false);
+
+        assertThat(guardada.get().getRazonSocial()).isEqualTo("Optica Mirada Sur SpA");
+        assertThat(guardada.get().getDireccion()).isEqualTo("Calle Freire 456");
+        assertThat(guardada.get().isComprobanteHabilitado()).isFalse();
+        assertThat(estado.datos().comprobanteHabilitado()).isFalse();
+        assertThat(estado.puedeEmitir()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Sin plan pagado no se pueden activar las boletas electronicas")
+    void sinPlanNoActivaBoletas() {
+        DatosTributarios existente = datos();
+        existente.setBoletasHabilitadas(false);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(existente));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                        () -> servicio(true, false).actualizarInterruptores(10L, true, null))
+                .isInstanceOf(cl.opticas.api.comun.ApiException.class)
+                .hasMessageContaining("plan activo");
+        assertThat(existente.isBoletasHabilitadas()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Sin plan pagado el comprobante no fiscal si se puede activar")
+    void sinPlanSiActivaComprobante() {
+        DatosTributarios existente = datos();
+        existente.setBoletasHabilitadas(false);
+        existente.setComprobanteHabilitado(false);
+        when(datosRepositorio.findById(10L)).thenReturn(Optional.of(existente));
+        when(datosRepositorio.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(certificadoRepositorio.findById(10L)).thenReturn(Optional.empty());
+        when(folioRepositorio.findByOpticaIdAndTipoDteAndActivoTrueOrderByFolioDesdeAsc(10L, 39))
+                .thenReturn(List.of());
+
+        EstadoTributarioDto estado = servicio(true, false).actualizarInterruptores(10L, null, true);
+
+        assertThat(existente.isComprobanteHabilitado()).isTrue();
+        assertThat(estado.datos().comprobanteHabilitado()).isTrue();
     }
 
     @Test

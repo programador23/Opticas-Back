@@ -35,7 +35,8 @@ public class Orden {
     @Column(name = "numero_orden", nullable = false)
     private Long numeroOrden;
 
-    @Column(name = "cliente_id", nullable = false)
+    /** NULL = venta a consumidor final sin cliente registrado. */
+    @Column(name = "cliente_id")
     private Long clienteId;
 
     @Column(name = "receta_id")

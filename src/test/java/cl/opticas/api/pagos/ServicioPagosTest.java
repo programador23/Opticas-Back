@@ -118,6 +118,44 @@ class ServicioPagosTest {
     }
 
     @Test
+    void cobraElPrecioUnicoDeUnPlanPermanente() {
+        when(configuracion.configurado()).thenReturn(false);
+        when(servicioPromociones.mejorPara(anyLong(), anyLong(), any(LocalDate.class)))
+                .thenReturn(null);
+        Plan vitalicio = new Plan();
+        vitalicio.setId(4L);
+        vitalicio.setCodigo("LIFETIME");
+        vitalicio.setNombre("Vitalicio");
+        vitalicio.setPermanente(true);
+        vitalicio.setPrecioPermanenteClp(2500000L);
+        vitalicio.setActivo(true);
+        when(planRepositorio.findByCodigo("LIFETIME")).thenReturn(Optional.of(vitalicio));
+
+        PagoDto pago = servicio.crearCheckout(10L, "LIFETIME", null, 13L, "admin@admin.cl");
+
+        assertEquals(2500000, pago.montoClp());
+        assertEquals("PERMANENTE", pago.ciclo());
+        verify(servicioPromociones).mejorPara(4L, 2500000L, LocalDate.now());
+    }
+
+    @Test
+    void rechazaCobrarUnPlanPermanenteComoMensual() {
+        Plan vitalicio = new Plan();
+        vitalicio.setId(4L);
+        vitalicio.setCodigo("LIFETIME");
+        vitalicio.setNombre("Vitalicio");
+        vitalicio.setPermanente(true);
+        vitalicio.setPrecioPermanenteClp(2500000L);
+        vitalicio.setActivo(true);
+        when(planRepositorio.findByCodigo("LIFETIME")).thenReturn(Optional.of(vitalicio));
+
+        ApiException ex = assertThrows(ApiException.class,
+                () -> servicio.crearCheckout(10L, "LIFETIME", Ciclo.MENSUAL, 13L, "admin@admin.cl"));
+
+        assertEquals(400, ex.getEstado().value());
+    }
+
+    @Test
     void expiraElCheckoutPendienteAnterior() {
         when(configuracion.configurado()).thenReturn(false);
         when(servicioPromociones.mejorPara(anyLong(), anyLong(), any(LocalDate.class)))

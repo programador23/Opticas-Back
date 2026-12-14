@@ -13,14 +13,18 @@ public record SuscripcionDto(
         String ciclo,
         String estado,
         LocalDate inicio,
+        /** Nulo en planes permanentes: la suscripcion no vence. */
         LocalDate fin,
         long montoClp,
-        long diasRestantes,
+        /** Nulo en planes permanentes: no hay dias por agotar. */
+        Long diasRestantes,
         boolean vigente
 ) {
     public static SuscripcionDto de(Suscripcion suscripcion, String planCodigo, String planNombre,
                                      LocalDate hoy) {
-        long dias = java.time.temporal.ChronoUnit.DAYS.between(hoy, suscripcion.getFin());
+        Long dias = suscripcion.getFin() == null
+                ? null
+                : Math.max(java.time.temporal.ChronoUnit.DAYS.between(hoy, suscripcion.getFin()), 0);
         return new SuscripcionDto(
                 suscripcion.getId(),
                 suscripcion.getOpticaId(),
@@ -31,7 +35,7 @@ public record SuscripcionDto(
                 suscripcion.getInicio(),
                 suscripcion.getFin(),
                 suscripcion.getMontoClp(),
-                Math.max(dias, 0),
+                dias,
                 suscripcion.vigente(hoy)
         );
     }

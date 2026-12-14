@@ -76,10 +76,13 @@ public class ServicioPagos {
             throw ApiException.solicitudInvalida("El plan indicado no esta disponible");
         }
 
+        Ciclo efectivo = ServicioSuscripciones.cicloDe(plan, ciclo);
         LocalDate hoy = LocalDate.now();
-        long precioLista = ciclo == Ciclo.ANUAL
-                ? ServicioPlanes.precioAnualEfectivo(plan, hoy)
-                : ServicioPlanes.precioMensualEfectivo(plan, hoy);
+        long precioLista = switch (efectivo) {
+            case ANUAL -> ServicioPlanes.precioAnualEfectivo(plan, hoy);
+            case PERMANENTE -> ServicioPlanes.precioPermanente(plan);
+            case MENSUAL -> ServicioPlanes.precioMensualEfectivo(plan, hoy);
+        };
         Promocion promocion = servicioPromociones.mejorPara(plan.getId(), precioLista, hoy);
         long descuento = promocion == null ? 0 : promocion.descuento(precioLista);
         long monto = precioLista - descuento;
@@ -98,7 +101,7 @@ public class ServicioPagos {
         PagoSuscripcion pago = new PagoSuscripcion();
         pago.setOpticaId(opticaId);
         pago.setPlanId(plan.getId());
-        pago.setCiclo(ciclo);
+        pago.setCiclo(efectivo);
         pago.setMontoClp(monto);
         pago.setDescuentoClp(descuento);
         pago.setPromocionId(promocion == null ? null : promocion.getId());
@@ -107,7 +110,11 @@ public class ServicioPagos {
         PagoSuscripcion guardado = pagoRepositorio.saveAndFlush(pago);
 
         String titulo = "Enfoca " + plan.getNombre() + " ("
-                + (ciclo == Ciclo.ANUAL ? "anual" : "mensual") + ")";
+                + switch (efectivo) {
+                    case ANUAL -> "anual";
+                    case PERMANENTE -> "permanente";
+                    case MENSUAL -> "mensual";
+                } + ")";
 
         if (configuracion.configurado()) {
             // El retorno vuelve al frontend; la notificacion va al backend.

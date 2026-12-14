@@ -106,7 +106,8 @@ public interface OrdenRepositorio extends JpaRepository<Orden, Long>,
                    OR EXISTS (SELECT 1 FROM Cliente c
                               WHERE c.id = o.clienteId
                                 AND (LOWER(c.nombreCompleto) LIKE LOWER(CONCAT('%', :texto, '%'))
-                                     OR c.rut LIKE CONCAT('%', :texto, '%'))))
+                                     OR c.rut LIKE CONCAT('%', :texto, '%')))
+                   OR (o.clienteId IS NULL AND LOWER(:texto) LIKE '%consumidor%'))
               AND (:soloConSaldo = FALSE
                    OR (o.totalClp - (SELECT COALESCE(SUM(p.montoClp), 0) FROM Pago p
                                      WHERE p.ordenId = o.id AND p.anulado = FALSE)) > 0)

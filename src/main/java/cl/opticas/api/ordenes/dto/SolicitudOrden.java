@@ -11,7 +11,10 @@ import java.util.List;
 
 /** Payload de cotizacion o de confirmacion de venta desde el meson. */
 public record SolicitudOrden(
-        @NotNull(message = "El cliente es obligatorio")
+        /**
+         * Cliente de la venta. NULL solo se permite cuando todos los items son
+         * lentes de sol, accesorios o servicios: la venta queda a consumidor final.
+         */
         Long clienteId,
 
         /** Receta existente; si viene null se usa el bloque "receta" para crearla. */
@@ -38,7 +41,7 @@ public record SolicitudOrden(
 
     public record ItemSolicitud(
             Long productoId,
-            /** ARMAZON, CRISTAL_STOCK, CRISTAL_LABORATORIO, ACCESORIO, SERVICIO */
+            /** ARMAZON, CRISTAL_STOCK, CRISTAL_LABORATORIO, ACCESORIO, LENTE_SOL, SERVICIO */
             String tipo,
             String descripcion,
             Integer cantidad,

@@ -4,5 +4,6 @@ package cl.opticas.api.comun;
 public enum TipoProducto {
     ARMAZON,
     CRISTAL_STOCK,
-    ACCESORIO
+    ACCESORIO,
+    LENTE_SOL
 }

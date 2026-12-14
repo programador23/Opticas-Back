@@ -60,7 +60,8 @@ public class ServicioInicio {
         List<Orden> activas = ordenRepositorio.activas(opticaId, sucursalId);
 
         Map<Long, Cliente> clientes = clienteRepositorio.findAllById(
-                        activas.stream().map(Orden::getClienteId).distinct().toList())
+                        activas.stream().map(Orden::getClienteId)
+                                .filter(java.util.Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Cliente::getId, Function.identity()));
 
         List<Orden> atrasadas = activas.stream()
@@ -113,14 +114,16 @@ public class ServicioInicio {
     }
 
     private InicioDto.OrdenResumen aResumen(Orden orden, Map<Long, Cliente> clientes, LocalDate hoy) {
-        Cliente cliente = clientes.get(orden.getClienteId());
+        Cliente cliente = orden.getClienteId() == null ? null : clientes.get(orden.getClienteId());
         int atraso = orden.getFechaPrometida() == null
                 ? 0
                 : (int) Math.max(0, ChronoUnit.DAYS.between(orden.getFechaPrometida(), hoy));
         return new InicioDto.OrdenResumen(
                 orden.getId(),
                 orden.getNumeroOrden(),
-                cliente == null ? "Cliente eliminado" : cliente.getNombreCompleto(),
+                orden.getClienteId() == null
+                        ? "Consumidor final"
+                        : cliente == null ? "Cliente eliminado" : cliente.getNombreCompleto(),
                 orden.getEstado().name(),
                 saldoDe(orden),
                 orden.getFechaPrometida(),

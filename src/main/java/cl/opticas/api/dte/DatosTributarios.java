@@ -60,7 +60,7 @@ public class DatosTributarios {
      * pagada completa no imprime comprobante si ya tiene boleta.
      */
     @Column(name = "comprobante_habilitado", nullable = false)
-    private boolean comprobanteHabilitado = true;
+    private boolean comprobanteHabilitado = false;
 
     /**
      * La optica ya emitio una boleta de prueba y el SII la acepto. Es el unico

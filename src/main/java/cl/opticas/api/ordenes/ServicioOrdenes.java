@@ -64,16 +64,14 @@ public class ServicioOrdenes {
      */
     @Transactional
     public OrdenDto cotizar(Long opticaId, Long sucursalId, Long usuarioId, SolicitudOrden solicitud) {
-        Cliente cliente = clienteRepositorio.findByIdAndOpticaId(solicitud.clienteId(), opticaId)
-                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
-
+        Cliente cliente = resolverCliente(opticaId, solicitud);
         Receta receta = resolverReceta(EstadoReceta.BORRADOR, opticaId, solicitud);
 
         Orden orden = new Orden();
         orden.setOpticaId(opticaId);
         orden.setSucursalId(sucursalId);
         orden.setNumeroOrden(servicioCorrelativos.siguiente(sucursalId, TipoCorrelativo.NUMERO_ORDEN));
-        orden.setClienteId(cliente.getId());
+        orden.setClienteId(cliente == null ? null : cliente.getId());
         orden.setRecetaId(receta == null ? null : receta.getId());
         orden.setEstado(EstadoOrden.COTIZACION);
         orden.setFechaPrometida(solicitud.fechaPrometida());
@@ -93,16 +91,14 @@ public class ServicioOrdenes {
      */
     @Transactional
     public OrdenDto confirmar(Long opticaId, Long sucursalId, Long usuarioId, SolicitudOrden solicitud) {
-        Cliente cliente = clienteRepositorio.findByIdAndOpticaId(solicitud.clienteId(), opticaId)
-                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
-
+        Cliente cliente = resolverCliente(opticaId, solicitud);
         Receta receta = resolverReceta(EstadoReceta.VIGENTE, opticaId, solicitud);
 
         Orden orden = new Orden();
         orden.setOpticaId(opticaId);
         orden.setSucursalId(sucursalId);
         orden.setNumeroOrden(servicioCorrelativos.siguiente(sucursalId, TipoCorrelativo.NUMERO_ORDEN));
-        orden.setClienteId(cliente.getId());
+        orden.setClienteId(cliente == null ? null : cliente.getId());
         orden.setRecetaId(receta == null ? null : receta.getId());
         orden.setEstado(EstadoOrden.EN_LABORATORIO);
         orden.setFechaPrometida(solicitud.fechaPrometida());
@@ -118,6 +114,23 @@ public class ServicioOrdenes {
 
         ordenRepositorio.save(orden);
         List<Pago> pagos = registrarPagos(orden, opticaId, usuarioId, solicitud.pagos(), false);
+
+        // Venta directa (solo lentes de sol, accesorios o servicios, sin receta):
+        // no hay trabajo de laboratorio ni biselado, asi que no pasa por el
+        // taller. Si se pago todo queda entregada en el acto; si queda saldo,
+        // queda lista para entrega para cobrarla y entregarla desde el taller.
+        // Con receta (lentes graduados) sigue el flujo normal de laboratorio.
+        if (!requiereReceta(solicitud) && receta == null) {
+            long abonado = pagos.stream().mapToLong(Pago::getMontoClp).sum();
+            if (abonado >= orden.getTotalClp()) {
+                orden.setEstado(EstadoOrden.ENTREGADO);
+                orden.setEntregadoEn(LocalDateTime.now());
+            } else {
+                orden.setEstado(EstadoOrden.LISTO_PARA_ENTREGA);
+            }
+            orden.setActualizadoEn(LocalDateTime.now());
+            ordenRepositorio.save(orden);
+        }
         return construirDto(orden, cliente, pagos);
     }
 
@@ -125,9 +138,16 @@ public class ServicioOrdenes {
     public OrdenDto obtener(Long id, Long opticaId) {
         Orden orden = ordenRepositorio.findByIdAndOpticaId(id, opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
-        Cliente cliente = clienteRepositorio.findById(orden.getClienteId()).orElse(null);
+        Cliente cliente = clienteDe(orden);
         List<Pago> pagos = pagoRepositorio.findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(orden.getId());
         return construirDto(orden, cliente, pagos);
+    }
+
+    /** Cliente de la orden, o null si la venta es a consumidor final. */
+    private Cliente clienteDe(Orden orden) {
+        return orden.getClienteId() == null
+                ? null
+                : clienteRepositorio.findById(orden.getClienteId()).orElse(null);
     }
 
     @Transactional(readOnly = true)
@@ -223,7 +243,7 @@ public class ServicioOrdenes {
         orden.setActualizadoEn(LocalDateTime.now());
         ordenRepositorio.save(orden);
 
-        Cliente cliente = clienteRepositorio.findById(orden.getClienteId()).orElse(null);
+        Cliente cliente = clienteDe(orden);
         List<Pago> pagos = pagoRepositorio.findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(orden.getId());
         return construirDto(orden, cliente, pagos);
     }
@@ -268,15 +288,56 @@ public class ServicioOrdenes {
         orden.setActualizadoEn(LocalDateTime.now());
         ordenRepositorio.save(orden);
 
-        Cliente cliente = clienteRepositorio.findById(orden.getClienteId()).orElse(null);
+        Cliente cliente = clienteDe(orden);
         List<Pago> pagos = pagoRepositorio.findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(orden.getId());
         return construirDto(orden, cliente, pagos);
+    }
+
+    /**
+     * Cliente de la venta. Puede ser null solo si la orden no lleva nada que
+     * requiera receta: lentes de sol, accesorios o servicios. En ese caso la
+     * venta queda a consumidor final.
+     */
+    private Cliente resolverCliente(Long opticaId, SolicitudOrden solicitud) {
+        if (solicitud.clienteId() == null) {
+            if (requiereReceta(solicitud)) {
+                throw ApiException.solicitudInvalida(
+                        "Las ventas con armazon o cristales requieren cliente y receta");
+            }
+            if (solicitud.recetaId() != null || solicitud.receta() != null) {
+                throw ApiException.solicitudInvalida(
+                        "Una receta requiere un cliente registrado");
+            }
+            return null;
+        }
+        return clienteRepositorio.findByIdAndOpticaId(solicitud.clienteId(), opticaId)
+                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado en esta optica"));
+    }
+
+    /** Armazon, cristal en stock o cristal de laboratorio exigen receta. */
+    private boolean requiereReceta(SolicitudOrden solicitud) {
+        if (solicitud.items() == null) {
+            return false;
+        }
+        for (SolicitudOrden.ItemSolicitud item : solicitud.items()) {
+            if (item == null) {
+                continue;
+            }
+            TipoItemOrden tipo = parsearTipo(item.tipo());
+            if (tipo == TipoItemOrden.ARMAZON
+                    || tipo == TipoItemOrden.CRISTAL_STOCK
+                    || tipo == TipoItemOrden.CRISTAL_LABORATORIO) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Receta resolverReceta(EstadoReceta estadoEsperado, Long opticaId, SolicitudOrden solicitud) {
         if (solicitud.recetaId() != null) {
             Receta receta = servicioRecetas.obtenerParaOptica(solicitud.recetaId(), opticaId);
-            if (receta.getClienteId().longValue() != solicitud.clienteId().longValue()) {
+            if (solicitud.clienteId() == null
+                    || receta.getClienteId().longValue() != solicitud.clienteId().longValue()) {
                 throw ApiException.solicitudInvalida("La receta seleccionada pertenece a otro paciente");
             }
             if (estadoEsperado == EstadoReceta.VIGENTE
@@ -286,7 +347,8 @@ public class ServicioOrdenes {
             return receta;
         }
         if (solicitud.receta() != null) {
-            if (!solicitud.clienteId().equals(solicitud.receta().clienteId())) {
+            if (solicitud.clienteId() == null
+                    || !solicitud.clienteId().equals(solicitud.receta().clienteId())) {
                 throw ApiException.solicitudInvalida("La receta debe pertenecer al mismo paciente");
             }
             return servicioRecetas.crearBorrador(opticaId, solicitud.receta());
@@ -327,7 +389,9 @@ public class ServicioOrdenes {
                         ? producto.getPrecioVentaClp() : itemSolicitud.precioUnitarioClp());
                 item.setCostoUnitarioClp(itemSolicitud.costoUnitarioClp() == null
                         ? producto.getCostoClp() : itemSolicitud.costoUnitarioClp());
-                item.setDescuentaStock(tipo == TipoItemOrden.ARMAZON || tipo == TipoItemOrden.CRISTAL_STOCK);
+                item.setDescuentaStock(tipo == TipoItemOrden.ARMAZON
+                        || tipo == TipoItemOrden.CRISTAL_STOCK
+                        || tipo == TipoItemOrden.LENTE_SOL);
                 if (item.isDescuentaStock()) {
                     consumoStock.merge(producto.getId(), cantidad, Integer::sum);
                 }
@@ -451,8 +515,10 @@ public class ServicioOrdenes {
         for (Orden orden : ordenes) {
             List<Pago> pagos = pagoRepositorio
                     .findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(orden.getId());
-            resultado.add(construirDto(orden, clientes.get(orden.getClienteId()),
-                    folios.get(orden.getRecetaId()), pagos));
+            Cliente cliente = orden.getClienteId() == null ? null : clientes.get(orden.getClienteId());
+            // Map.of() no admite get(null): las ventas sin receta no tienen folio.
+            Long folio = orden.getRecetaId() == null ? null : folios.get(orden.getRecetaId());
+            resultado.add(construirDto(orden, cliente, folio, pagos));
         }
         return resultado;
     }
@@ -469,6 +535,7 @@ public class ServicioOrdenes {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
+        // Las ventas a consumidor final no tienen cliente que cargar.
         if (ids.isEmpty()) {
             return Map.of();
         }

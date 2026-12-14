@@ -8,8 +8,12 @@ public record SolicitudCheckout(
         @NotBlank(message = "Debe indicar el plan")
         String planCodigo,
 
-        @NotBlank(message = "Debe indicar el ciclo")
-        @Pattern(regexp = "MENSUAL|ANUAL", message = "El ciclo debe ser MENSUAL o ANUAL")
+        /**
+         * Ciclo de cobro. En planes permanentes puede omitirse: el backend
+         * deduce PERMANENTE del plan.
+         */
+        @Pattern(regexp = "MENSUAL|ANUAL|PERMANENTE",
+                message = "El ciclo debe ser MENSUAL, ANUAL o PERMANENTE")
         String ciclo
 ) {
 }

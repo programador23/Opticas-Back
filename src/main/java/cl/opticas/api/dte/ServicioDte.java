@@ -62,6 +62,10 @@ public class ServicioDte {
     /** Total de la venta de ejemplo en la vista previa del ticket. */
     private static final long TOTAL_MUESTRA = 99900L;
 
+    /** RUT generico que el SII acepta para boletas a consumidor final. */
+    public static final String RUT_CONSUMIDOR_FINAL = "66666666-6";
+    public static final String NOMBRE_CONSUMIDOR_FINAL = "Consumidor final";
+
     private final DocumentoTributarioRepositorio documentoRepositorio;
     private final OrdenRepositorio ordenRepositorio;
     private final ClienteRepositorio clienteRepositorio;
@@ -143,9 +147,14 @@ public class ServicioDte {
                             "La orden ya tiene la boleta folio " + existente.getFolio());
                 });
 
-        Cliente cliente = clienteRepositorio.findByIdAndOpticaId(orden.getClienteId(), opticaId)
-                .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado"));
-        if (cliente.getRut() == null || cliente.getRut().isBlank()) {
+        // Venta a consumidor final (sin cliente registrado): la boleta se emite
+        // con el RUT generico que el SII acepta para boletas sin identificar al
+        // comprador.
+        Cliente cliente = orden.getClienteId() == null
+                ? null
+                : clienteRepositorio.findByIdAndOpticaId(orden.getClienteId(), opticaId)
+                        .orElseThrow(() -> ApiException.noEncontrado("Cliente no encontrado"));
+        if (cliente != null && (cliente.getRut() == null || cliente.getRut().isBlank())) {
             throw ApiException.solicitudInvalida(
                     "El cliente no tiene RUT registrado. La boleta lo exige.");
         }
@@ -170,8 +179,8 @@ public class ServicioDte {
         documento.setNetoClp(neto);
         documento.setIvaClp(iva);
         documento.setTotalClp(total);
-        documento.setReceptorRut(cliente.getRut());
-        documento.setReceptorNombre(cliente.getNombreCompleto());
+        documento.setReceptorRut(cliente == null ? RUT_CONSUMIDOR_FINAL : cliente.getRut());
+        documento.setReceptorNombre(cliente == null ? NOMBRE_CONSUMIDOR_FINAL : cliente.getNombreCompleto());
         documento.setEmitidoEn(LocalDateTime.now());
         documento.setActualizadoEn(LocalDateTime.now());
 
@@ -242,7 +251,8 @@ public class ServicioDte {
         json.append("\"Rut\":\"").append(escaparJson(documento.getReceptorRut())).append("\",");
         json.append("\"RazonSocial\":\"").append(escaparJson(documento.getReceptorNombre()))
                 .append("\"");
-        if (cliente.getTelefonoWhatsapp() != null && !cliente.getTelefonoWhatsapp().isBlank()) {
+        if (cliente != null && cliente.getTelefonoWhatsapp() != null
+                && !cliente.getTelefonoWhatsapp().isBlank()) {
             json.append(",\"Contacto\":\"").append(escaparJson(cliente.getTelefonoWhatsapp()))
                     .append("\"");
         }
@@ -601,9 +611,10 @@ public class ServicioDte {
                 .orElseThrow(() -> ApiException.noEncontrado("Orden no encontrada"));
         Optica optica = opticaRepositorio.findById(opticaId)
                 .orElseThrow(() -> ApiException.noEncontrado("Optica no encontrada"));
-        Cliente cliente = clienteRepositorio
-                .findByIdAndOpticaId(orden.getClienteId(), opticaId)
-                .orElse(null);
+        Cliente cliente = orden.getClienteId() == null
+                ? null
+                : clienteRepositorio.findByIdAndOpticaId(orden.getClienteId(), opticaId)
+                        .orElse(null);
         List<Pago> pagos = pagoRepositorio
                 .findByOrdenIdAndAnuladoFalseOrderByRegistradoEnAsc(ordenId);
 

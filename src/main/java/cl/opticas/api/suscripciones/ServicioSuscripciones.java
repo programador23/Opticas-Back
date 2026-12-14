@@ -69,16 +69,49 @@ public class ServicioSuscripciones {
     public SuscripcionDto activar(Long opticaId, String codigoPlan, Ciclo ciclo) {
         Plan plan = planRepositorio.findByCodigo(codigoPlan)
                 .orElseThrow(() -> ApiException.solicitudInvalida("El plan indicado no existe"));
+        if (!plan.isActivo()) {
+            throw ApiException.solicitudInvalida("El plan indicado no esta disponible");
+        }
+        Ciclo efectivo = cicloDe(plan, ciclo);
         LocalDate hoy = LocalDate.now();
 
-        long montoLista = ciclo == Ciclo.ANUAL ? plan.getPrecioAnualClp() : plan.getPrecioMensualClp();
+        long montoLista = precioLista(plan, efectivo);
         Promocion promocion = servicioPromociones.mejorPara(plan.getId(), montoLista, hoy);
         long descuento = promocion == null ? 0 : promocion.descuento(montoLista);
 
-        Suscripcion guardada = reemplazarVigente(opticaId, plan, ciclo, hoy,
+        Suscripcion guardada = reemplazarVigente(opticaId, plan, efectivo, hoy,
                 montoLista - descuento, descuento,
                 promocion == null ? null : promocion.getId());
         return SuscripcionDto.de(guardada, plan.getCodigo(), plan.getNombre(), hoy);
+    }
+
+    /**
+     * Un plan permanente solo se vende como pago unico y un plan normal no
+     * se puede vender como permanente. Si no se indica ciclo, se deduce del
+     * plan.
+     */
+    public static Ciclo cicloDe(Plan plan, Ciclo solicitado) {
+        if (plan.isPermanente()) {
+            if (solicitado != null && solicitado != Ciclo.PERMANENTE) {
+                throw ApiException.solicitudInvalida(
+                        "El plan " + plan.getNombre() + " es permanente: se paga una sola vez");
+            }
+            return Ciclo.PERMANENTE;
+        }
+        if (solicitado == Ciclo.PERMANENTE) {
+            throw ApiException.solicitudInvalida(
+                    "El plan " + plan.getNombre() + " no es permanente");
+        }
+        return solicitado == null ? Ciclo.MENSUAL : solicitado;
+    }
+
+    /** Precio de lista segun el ciclo efectivo de la venta. */
+    public static long precioLista(Plan plan, Ciclo ciclo) {
+        return switch (ciclo) {
+            case ANUAL -> plan.getPrecioAnualClp();
+            case PERMANENTE -> ServicioPlanes.precioPermanente(plan);
+            case MENSUAL -> plan.getPrecioMensualClp();
+        };
     }
 
     /**
@@ -92,7 +125,7 @@ public class ServicioSuscripciones {
         Plan plan = planRepositorio.findById(planId)
                 .orElseThrow(() -> ApiException.noEncontrado("Plan no encontrado"));
         LocalDate hoy = LocalDate.now();
-        Suscripcion guardada = reemplazarVigente(opticaId, plan, ciclo, hoy,
+        Suscripcion guardada = reemplazarVigente(opticaId, plan, cicloDe(plan, ciclo), hoy,
                 montoClp, descuentoClp, promocionId);
         return guardada;
     }
@@ -109,7 +142,7 @@ public class ServicioSuscripciones {
                 .findByOpticaIdAndEstadoIn(opticaId,
                         List.of(EstadoSuscripcion.PRUEBA, EstadoSuscripcion.ACTIVA))
                 .ifPresent(anterior -> {
-                    anterior.setEstado(anterior.getFin().isBefore(hoy)
+                    anterior.setEstado(anterior.getFin() != null && anterior.getFin().isBefore(hoy)
                             ? EstadoSuscripcion.VENCIDA
                             : EstadoSuscripcion.CANCELADA);
                     anterior.setActualizadaEn(java.time.LocalDateTime.now());
@@ -122,7 +155,11 @@ public class ServicioSuscripciones {
         nueva.setCiclo(ciclo);
         nueva.setEstado(EstadoSuscripcion.ACTIVA);
         nueva.setInicio(hoy);
-        nueva.setFin(ciclo == Ciclo.ANUAL ? hoy.plusYears(1) : hoy.plusMonths(1));
+        nueva.setFin(switch (ciclo) {
+            case ANUAL -> hoy.plusYears(1);
+            case PERMANENTE -> null;
+            case MENSUAL -> hoy.plusMonths(1);
+        });
         nueva.setMontoClp(montoClp);
         nueva.setDescuentoClp(descuentoClp);
         nueva.setPromocionId(promocionId);
@@ -238,7 +275,7 @@ public class ServicioSuscripciones {
                 .orElseThrow(() -> ApiException.noEncontrado(
                         "La optica no tiene una suscripcion vigente que cancelar"));
 
-        suscripcion.setEstado(suscripcion.getFin().isBefore(hoy)
+        suscripcion.setEstado(suscripcion.getFin() != null && suscripcion.getFin().isBefore(hoy)
                 ? EstadoSuscripcion.VENCIDA
                 : EstadoSuscripcion.CANCELADA);
         suscripcion.setActualizadaEn(java.time.LocalDateTime.now());
@@ -265,6 +302,10 @@ public class ServicioSuscripciones {
                 .orElseThrow(() -> ApiException.noEncontrado(
                         "La optica no tiene una suscripcion vigente que extender"));
 
+        if (suscripcion.esPermanente() || suscripcion.getFin() == null) {
+            throw ApiException.solicitudInvalida(
+                    "La suscripcion es de un plan permanente: no tiene vencimiento que extender");
+        }
         // Si ya expiro, se extiende desde hoy para no regalar dias pasados.
         LocalDate base = suscripcion.getFin().isBefore(hoy) ? hoy : suscripcion.getFin();
         suscripcion.setFin(base.plusDays(dias));

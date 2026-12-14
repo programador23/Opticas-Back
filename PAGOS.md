@@ -176,6 +176,12 @@ la base queda sin las tablas nuevas y la aplicación no arranca con
    El script fija `MP_USAR_SANDBOX=false`, `FLYWAY_BASELINE_ON_MIGRATE=false` y
    `SERVER_ERROR_INCLUDE_MESSAGE=never`. No los sobrescribas en producción.
 
+   Para las boletas electrónicas, exporta además `SIMPLEAPI_KEY`,
+   `SIMPLEAPI_AMBIENTE` (`CERTIFICACION` o `PRODUCCION`) y
+   `CERT_ENCRYPTION_KEY` (base64 de 32 bytes; sin ella no se pueden subir
+   certificados del SII). Sin `SIMPLEAPI_KEY` el módulo de boletas responde
+   503 y solo queda el comprobante no fiscal.
+
 2. **Obtener la URL de Cloud Run** y usarla como `MP_URL_BACKEND`.
 
    ```bash

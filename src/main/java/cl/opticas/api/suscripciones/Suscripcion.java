@@ -31,7 +31,7 @@ public class Suscripcion {
     private Long planId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 12)
     private Ciclo ciclo;
 
     @Enumerated(EnumType.STRING)
@@ -41,7 +41,8 @@ public class Suscripcion {
     @Column(nullable = false)
     private LocalDate inicio;
 
-    @Column(nullable = false)
+    /** Nulo en planes permanentes: la suscripcion no vence. */
+    @Column
     private LocalDate fin;
 
     @Column(name = "monto_clp", nullable = false)
@@ -61,10 +62,15 @@ public class Suscripcion {
     @Column(name = "actualizada_en", nullable = false)
     private LocalDateTime actualizadaEn = LocalDateTime.now();
 
+    /** Un plan permanente no vence: solo depende del estado. */
+    public boolean esPermanente() {
+        return ciclo == Ciclo.PERMANENTE;
+    }
+
     /** Vigente significa que la optica puede operar. */
     public boolean vigente(LocalDate hoy) {
         return (estado == EstadoSuscripcion.PRUEBA || estado == EstadoSuscripcion.ACTIVA)
-                && !fin.isBefore(hoy);
+                && (fin == null || !fin.isBefore(hoy));
     }
 
     public Long getId() {

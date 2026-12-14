@@ -6,5 +6,6 @@ public enum TipoItemOrden {
     CRISTAL_STOCK,
     CRISTAL_LABORATORIO,
     ACCESORIO,
+    LENTE_SOL,
     SERVICIO
 }

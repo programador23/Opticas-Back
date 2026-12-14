@@ -5,6 +5,7 @@ import cl.opticas.api.dte.dto.DocumentoDto;
 import cl.opticas.api.dte.dto.EstadoTributarioDto;
 import cl.opticas.api.dte.dto.SolicitudAnulacion;
 import cl.opticas.api.dte.dto.SolicitudDatosTributarios;
+import cl.opticas.api.dte.dto.SolicitudInterruptoresTributarios;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -13,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -84,7 +86,7 @@ public class ControladorDte {
         contextoOptica.exigirMostrador();
         EstadoTributarioDto estado = servicioTributario.estado(contextoOptica.opticaId());
             boolean boletas = estado.datos() != null && estado.datos().boletasHabilitadas();
-            boolean comprobante = estado.datos() == null || estado.datos().comprobanteHabilitado();
+            boolean comprobante = estado.datos() != null && estado.datos().comprobanteHabilitado();
             return new DisponibilidadBoletas(boletas, comprobante);
     }
 
@@ -99,6 +101,22 @@ public class ControladorDte {
     public EstadoTributarioDto guardar(@Valid @RequestBody SolicitudDatosTributarios solicitud) {
         contextoOptica.exigirAdmin();
         return servicioTributario.guardarDatos(contextoOptica.opticaId(), solicitud);
+    }
+
+    /**
+     * Cambia solo los interruptores de boletas y comprobante.
+     *
+     * <p>Va aparte del PUT porque ese exige el formulario tributario completo:
+     * una optica que aun no configura el SII no podria apagar el comprobante.
+     */
+    @PatchMapping("/mi-optica/tributario/interruptores")
+    public EstadoTributarioDto actualizarInterruptores(
+            @RequestBody SolicitudInterruptoresTributarios solicitud) {
+        contextoOptica.exigirAdmin();
+        return servicioTributario.actualizarInterruptores(
+                contextoOptica.opticaId(),
+                solicitud.boletasHabilitadas(),
+                solicitud.comprobanteHabilitado());
     }
 
     @PostMapping("/mi-optica/certificado")

@@ -39,7 +39,8 @@ public class ControladorPagos {
         contextoOptica.exigirAdmin();
         UsuarioPrincipal principal = contextoOptica.actual();
         return servicioPagos.crearCheckout(contextoOptica.opticaId(), solicitud.planCodigo(),
-                Ciclo.valueOf(solicitud.ciclo()), principal.getId(), principal.getEmail());
+                solicitud.ciclo() == null ? null : Ciclo.valueOf(solicitud.ciclo()),
+                principal.getId(), principal.getEmail());
     }
 
     /** Inicia el checkout de una optica concreta. Solo master. */
@@ -49,7 +50,8 @@ public class ControladorPagos {
         contextoOptica.exigirMaster();
         UsuarioPrincipal principal = contextoOptica.actual();
         return servicioPagos.crearCheckout(opticaId, solicitud.planCodigo(),
-                Ciclo.valueOf(solicitud.ciclo()), principal.getId(), principal.getEmail());
+                solicitud.ciclo() == null ? null : Ciclo.valueOf(solicitud.ciclo()),
+                principal.getId(), principal.getEmail());
     }
 
     /** Estado de un pago de la optica activa. */

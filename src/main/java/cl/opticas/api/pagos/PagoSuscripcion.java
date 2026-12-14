@@ -36,7 +36,7 @@ public class PagoSuscripcion {
     private Long planId;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 10)
+    @Column(nullable = false, length = 12)
     private Ciclo ciclo;
 
     @Column(name = "monto_clp", nullable = false)

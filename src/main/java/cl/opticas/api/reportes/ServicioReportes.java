@@ -51,7 +51,8 @@ public class ServicioReportes {
                 inicio.atStartOfDay(), termino.plusDays(1).atStartOfDay());
 
         Map<Long, Cliente> clientes = clienteRepositorio.findAllById(
-                        ordenes.stream().map(Orden::getClienteId).distinct().toList())
+                        ordenes.stream().map(Orden::getClienteId)
+                                .filter(java.util.Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Cliente::getId, Function.identity()));
 
         List<ReporteMargenesDto.LineaMargenDto> lineas = ordenes.stream()
@@ -59,11 +60,14 @@ public class ServicioReportes {
                     long venta = orden.getTotalClp();
                     long costo = orden.getCostoTotalClp();
                     long utilidad = venta - costo;
-                    Cliente cliente = clientes.get(orden.getClienteId());
+                    Cliente cliente = orden.getClienteId() == null
+                            ? null : clientes.get(orden.getClienteId());
                     return new ReporteMargenesDto.LineaMargenDto(
                             orden.getId(),
                             orden.getNumeroOrden(),
-                            cliente == null ? null : cliente.getNombreCompleto(),
+                            orden.getClienteId() == null
+                                    ? "Consumidor final"
+                                    : cliente == null ? null : cliente.getNombreCompleto(),
                             orden.getCreadoEn().toLocalDate(),
                             orden.getEstado().name(),
                             venta,

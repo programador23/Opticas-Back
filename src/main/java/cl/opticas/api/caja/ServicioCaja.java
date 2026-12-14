@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -49,7 +50,8 @@ public class ServicioCaja {
                         pagos.stream().map(Pago::getOrdenId).distinct().toList())
                 .stream().collect(Collectors.toMap(Orden::getId, Function.identity()));
         Map<Long, Cliente> clientes = clienteRepositorio.findAllById(
-                        ordenes.values().stream().map(Orden::getClienteId).distinct().toList())
+                        ordenes.values().stream().map(Orden::getClienteId)
+                                .filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Cliente::getId, Function.identity()));
 
         long efectivo = sumar(pagos, MedioPago.EFECTIVO);
@@ -78,12 +80,13 @@ public class ServicioCaja {
         List<ResumenCajaDto.MovimientoDto> movimientos = pagos.stream()
                 .map(pago -> {
                     Orden orden = ordenes.get(pago.getOrdenId());
-                    Cliente cliente = orden == null ? null : clientes.get(orden.getClienteId());
+                    Cliente cliente = orden == null || orden.getClienteId() == null
+                            ? null : clientes.get(orden.getClienteId());
                     return new ResumenCajaDto.MovimientoDto(
                             pago.getId(),
                             pago.getOrdenId(),
                             orden == null ? null : orden.getNumeroOrden(),
-                            cliente == null ? null : cliente.getNombreCompleto(),
+                            nombreCliente(orden, cliente),
                             pago.getMontoClp(),
                             pago.getMedioPago().name(),
                             pago.getReferencia(),
@@ -96,14 +99,15 @@ public class ServicioCaja {
                 .conSaldoPendiente(opticaId, sucursalId).stream()
                 .map(orden -> {
                     long abonado = ordenRepositorio.totalPagado(orden.getId());
-                    Cliente cliente = clientes.get(orden.getClienteId());
-                    if (cliente == null) {
+                    Cliente cliente = orden.getClienteId() == null
+                            ? null : clientes.get(orden.getClienteId());
+                    if (cliente == null && orden.getClienteId() != null) {
                         cliente = clienteRepositorio.findById(orden.getClienteId()).orElse(null);
                     }
                     return new ResumenCajaDto.SaldoPendienteDto(
                             orden.getId(),
                             orden.getNumeroOrden(),
-                            cliente == null ? null : cliente.getNombreCompleto(),
+                            nombreCliente(orden, cliente),
                             orden.getTotalClp(),
                             abonado,
                             orden.getTotalClp() - abonado,
@@ -115,6 +119,14 @@ public class ServicioCaja {
 
         return new ResumenCajaDto(inicio, termino, efectivo, tarjeta, transferencia,
                 efectivo + tarjeta + transferencia, pagos.size(), dias, movimientos, saldos);
+    }
+
+    /** Nombre a mostrar: las ventas sin cliente son a consumidor final. */
+    private static String nombreCliente(Orden orden, Cliente cliente) {
+        if (cliente != null) {
+            return cliente.getNombreCompleto();
+        }
+        return orden != null && orden.getClienteId() == null ? "Consumidor final" : null;
     }
 
     private long sumar(List<Pago> pagos, MedioPago medio) {

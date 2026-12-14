@@ -34,6 +34,14 @@ public class Plan {
     @Column(name = "precio_anual_clp", nullable = false)
     private long precioAnualClp;
 
+    /** Plan de pago unico: se cobra una vez y no vence. */
+    @Column(nullable = false)
+    private boolean permanente;
+
+    /** Precio unico del plan permanente. Nulo si el plan no es permanente. */
+    @Column(name = "precio_permanente_clp")
+    private Long precioPermanenteClp;
+
     /** Nulo significa usuarios ilimitados. */
     @Column(name = "max_usuarios")
     private Integer maxUsuarios;
@@ -108,6 +116,22 @@ public class Plan {
 
     public void setPrecioAnualClp(long precioAnualClp) {
         this.precioAnualClp = precioAnualClp;
+    }
+
+    public boolean isPermanente() {
+        return permanente;
+    }
+
+    public void setPermanente(boolean permanente) {
+        this.permanente = permanente;
+    }
+
+    public Long getPrecioPermanenteClp() {
+        return precioPermanenteClp;
+    }
+
+    public void setPrecioPermanenteClp(Long precioPermanenteClp) {
+        this.precioPermanenteClp = precioPermanenteClp;
     }
 
     public Integer getMaxUsuarios() {

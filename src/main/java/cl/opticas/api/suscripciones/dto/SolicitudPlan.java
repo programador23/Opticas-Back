@@ -27,6 +27,13 @@ public record SolicitudPlan(
         @Min(value = 0, message = "El precio anual no puede ser negativo")
         long precioAnualClp,
 
+        /** Plan de pago unico: se cobra una vez y no vence. */
+        boolean permanente,
+
+        /** Precio unico del plan permanente. Solo se usa si permanente es true. */
+        @Min(value = 0, message = "El precio permanente no puede ser negativo")
+        Long precioPermanenteClp,
+
         /** Nulo significa usuarios ilimitados. */
         @Min(value = 1, message = "El maximo de usuarios debe ser al menos 1")
         Integer maxUsuarios,
