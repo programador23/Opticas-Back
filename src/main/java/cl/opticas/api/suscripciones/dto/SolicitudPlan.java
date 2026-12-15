@@ -38,6 +38,14 @@ public record SolicitudPlan(
         @Min(value = 1, message = "El maximo de usuarios debe ser al menos 1")
         Integer maxUsuarios,
 
+        /** Nulo significa sucursales ilimitadas. */
+        @Min(value = 1, message = "El maximo de sucursales debe ser al menos 1")
+        Integer maxSucursales,
+
+        /** Precio mensual por cada sucursal extra. Solo aplica a planes no permanentes. */
+        @Min(value = 0, message = "El precio por sucursal extra no puede ser negativo")
+        Long precioSucursalExtraClp,
+
         boolean destacado,
 
         int orden,

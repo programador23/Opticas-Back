@@ -36,7 +36,7 @@ class ServicioPlanesPermanenteTest {
     private SolicitudPlan solicitud(boolean permanente, Long precioPermanente,
                                     Long ofertaMensual) {
         return new SolicitudPlan("LIFETIME", "Vitalicio", null, 0, 0, permanente,
-                precioPermanente, null, false, 4, true, ofertaMensual, null, null);
+                precioPermanente, null, null, null, false, 4, true, ofertaMensual, null, null);
     }
 
     @Test

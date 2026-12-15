@@ -46,6 +46,14 @@ public class Plan {
     @Column(name = "max_usuarios")
     private Integer maxUsuarios;
 
+    /** Nulo significa sucursales ilimitadas. */
+    @Column(name = "max_sucursales")
+    private Integer maxSucursales;
+
+    /** Precio mensual por cada sucursal extra. Nulo si no se cobra. */
+    @Column(name = "precio_sucursal_extra_clp")
+    private Long precioSucursalExtraClp;
+
     @Column(nullable = false)
     private boolean destacado;
 
@@ -140,6 +148,22 @@ public class Plan {
 
     public void setMaxUsuarios(Integer maxUsuarios) {
         this.maxUsuarios = maxUsuarios;
+    }
+
+    public Integer getMaxSucursales() {
+        return maxSucursales;
+    }
+
+    public void setMaxSucursales(Integer maxSucursales) {
+        this.maxSucursales = maxSucursales;
+    }
+
+    public Long getPrecioSucursalExtraClp() {
+        return precioSucursalExtraClp;
+    }
+
+    public void setPrecioSucursalExtraClp(Long precioSucursalExtraClp) {
+        this.precioSucursalExtraClp = precioSucursalExtraClp;
     }
 
     public boolean isDestacado() {

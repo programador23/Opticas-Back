@@ -78,6 +78,11 @@ public class ServicioPlanes {
                 solicitud.precioPermanenteClp(), usuarioId);
         registrar(cambios, plan.getId(), "maxUsuarios", plan.getMaxUsuarios(),
                 solicitud.maxUsuarios(), usuarioId);
+        registrar(cambios, plan.getId(), "maxSucursales", plan.getMaxSucursales(),
+                solicitud.maxSucursales(), usuarioId);
+        registrar(cambios, plan.getId(), "precioSucursalExtraClp",
+                plan.getPrecioSucursalExtraClp(),
+                solicitud.permanente() ? null : solicitud.precioSucursalExtraClp(), usuarioId);
         registrar(cambios, plan.getId(), "destacado", plan.isDestacado(), solicitud.destacado(),
                 usuarioId);
         registrar(cambios, plan.getId(), "orden", plan.getOrden(), solicitud.orden(), usuarioId);
@@ -167,6 +172,9 @@ public class ServicioPlanes {
         plan.setPermanente(solicitud.permanente());
         plan.setPrecioPermanenteClp(solicitud.permanente() ? solicitud.precioPermanenteClp() : null);
         plan.setMaxUsuarios(solicitud.maxUsuarios());
+        plan.setMaxSucursales(solicitud.maxSucursales());
+        plan.setPrecioSucursalExtraClp(
+                solicitud.permanente() ? null : solicitud.precioSucursalExtraClp());
         plan.setDestacado(solicitud.destacado());
         plan.setOrden(solicitud.orden());
         plan.setActivo(solicitud.activo());
@@ -176,6 +184,20 @@ public class ServicioPlanes {
     }
 
     private void validarPrecios(SolicitudPlan solicitud) {
+        if (solicitud.maxSucursales() != null && solicitud.maxSucursales() < 1) {
+            throw ApiException.solicitudInvalida(
+                    "El maximo de sucursales debe ser al menos 1");
+        }
+        if (!solicitud.permanente() && solicitud.precioSucursalExtraClp() != null) {
+            if (solicitud.maxSucursales() == null) {
+                throw ApiException.solicitudInvalida(
+                        "Indique cuantas sucursales incluye el plan antes de fijar el precio por sucursal extra");
+            }
+            if (solicitud.precioSucursalExtraClp() <= 0) {
+                throw ApiException.solicitudInvalida(
+                        "El precio por sucursal extra debe ser mayor a cero");
+            }
+        }
         if (solicitud.permanente()) {
             if (solicitud.precioPermanenteClp() == null) {
                 throw ApiException.solicitudInvalida(
